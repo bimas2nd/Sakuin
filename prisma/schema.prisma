@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Tabel Induk User Sakuin
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   
+  
+  accounts      Account[]
+  sessions      Session[]
+  transactions  Transaction[] 
+  wallets       Wallet[]
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// Tabel buat nyimpen data akun Google
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ==========================================
+// TABEL: Sarang Duit (Dompet)
+// ==========================================
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String   // Contoh: Seabank, BCA, GoPay
+  type      String   // Bank, e-Wallet, Paylater, dll
+  balance   Float    // Buat nyimpen Saldo (Bank) atau Tagihan (Paylater)
+  limit     Float?
+  dueDate   String?  // Tanggal jatuh tempo (opsional, buat paylater)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[] // Relasi ke tabel transaksi
+}
+
+// ==========================================
+// TABEL: Catatan Transaksi
+// ==========================================
+model Transaction {
+  id        String   @id @default(cuid())
+  userId    String   
+  walletId  String   // Nyambung ke dompet mana?
+  type      String   // "income" atau "expense"
+  amount    Float    // Nominal uang (samain Float kaya di Wallet)
+  title     String   // Nama transaksi
+  category  String   // Kategori
+  date      DateTime // Tanggal transaksi
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet    Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+}
