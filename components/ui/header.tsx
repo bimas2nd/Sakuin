@@ -14,7 +14,7 @@ export function Header() {
 
   const links = [
     { label: 'Home', id: 'hero' },
-    { label: 'Checkup', id: 'reality' },
+    { label: 'Features', id: 'features' },
     { label: 'About', id: 'about' },
   ];
 
@@ -33,22 +33,34 @@ export function Header() {
     e.preventDefault();
     setOpen(false);
 
-    if (sectionId === 'hero') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
+    const targetY = sectionId === 'hero'
+      ? 0
+      : (() => {
+          const el = document.getElementById(sectionId);
+          if (!el) return 0;
+          const rect = el.getBoundingClientRect();
+          const headerH = 80;
+          const availH = window.innerHeight - headerH;
+          const elH = rect.height;
+          const extra = sectionId === 'features' ? 80 : 0;
+          const offset = headerH + extra + Math.max(0, (availH - elH) / 2);
+          return rect.top + window.pageYOffset - offset;
+        })();
 
-    const element = document.getElementById(sectionId);
-    if (element) {
-      const headerOffset = 85; 
-      const elementPosition = element.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-  
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      });
-    }
+    const startY = window.pageYOffset;
+    const diff = targetY - startY;
+    const duration = 1400;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(elapsed / duration, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      window.scrollTo(0, startY + diff * ease);
+      if (t < 1) requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
   };
 
   return (
@@ -92,7 +104,7 @@ export function Header() {
               className="bg-transparent border-transparent text-[10px] uppercase tracking-[0.2em] text-zinc-300 hover:text-white hover:bg-white/10 transition-colors rounded-full px-6 h-10 shadow-none"
             >
               {/* TOMBOL SIGN IN DESKTOP */}
-              <TransitionLink href="/login">Sign In</TransitionLink>
+              <TransitionLink href="/login?mode=login" variant="morph">Sign In</TransitionLink>
             </Button>
             
             <Button
@@ -100,7 +112,7 @@ export function Header() {
               className="text-[10px] uppercase tracking-[0.2em] bg-zinc-100 text-black hover:bg-white hover:shadow-[0_0_15px_rgba(255,255,255,0.3)] hover:-translate-y-0.5 transition-all duration-300 rounded-full px-6 h-10"
             >
               {/* TOMBOL GET STARTED DESKTOP */}
-              <TransitionLink href="/login">Get Started</TransitionLink>
+              <TransitionLink href="/login?mode=register" variant="morph">Get Started</TransitionLink>
             </Button>
           </div>
         </div>
@@ -151,7 +163,7 @@ export function Header() {
               className="w-full bg-transparent border border-zinc-600 text-white hover:bg-zinc-800 hover:text-white rounded-full uppercase tracking-[0.2em] text-xs h-14 transition-all shadow-none"
             >
               {/* TOMBOL SIGN IN MOBILE */}
-              <TransitionLink href="/login" onClick={() => setOpen(false)}>Sign In</TransitionLink>
+              <TransitionLink href="/login?mode=login" variant="morph" onClick={() => setOpen(false)}>Sign In</TransitionLink>
             </Button>
 
             <Button
@@ -159,7 +171,7 @@ export function Header() {
               className="w-full bg-white text-black hover:bg-zinc-200 rounded-full uppercase tracking-[0.2em] text-xs h-14 hover:shadow-[0_0_30px_rgba(255,255,255,0.2)] transition-all"
             >
               {/* TOMBOL GET STARTED MOBILE */}
-              <TransitionLink href="/login" onClick={() => setOpen(false)}>Get Started</TransitionLink>
+              <TransitionLink href="/login?mode=register" variant="morph" onClick={() => setOpen(false)}>Get Started</TransitionLink>
             </Button>
           </div>
           

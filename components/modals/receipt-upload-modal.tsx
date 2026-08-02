@@ -1,0 +1,227 @@
+'use client';
+
+import React, { useState, useRef, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { X, Camera, ImageUp, Loader2, FlipHorizontal, Scan } from "lucide-react";
+import { cn } from "@/lib/utils";
+import Webcam from "react-webcam";
+
+interface ReceiptUploadModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onUploadComplete: (imageUrl: string, receiptData: any) => void;
+}
+
+export function ReceiptUploadModal({
+  isOpen, onClose, onUploadComplete
+}: ReceiptUploadModalProps) {
+  const [mode, setMode] = useState<"select" | "camera" | "preview">("select");
+  const [preview, setPreview] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
+  const webcamRef = useRef<Webcam>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+    setMode("preview");
+  };
+
+  const captureFromCamera = useCallback(() => {
+    const imageSrc = webcamRef.current?.getScreenshot();
+    if (!imageSrc) return;
+
+    fetch(imageSrc)
+      .then(res => res.blob())
+      .then(blob => {
+        const f = new File([blob], `receipt-${Date.now()}.jpg`, { type: "image/jpeg" });
+        setFile(f);
+        setPreview(imageSrc);
+        setMode("preview");
+      });
+  }, [webcamRef]);
+
+  const handleUpload = async () => {
+    if (!file) return;
+    setIsUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/ai/receipt", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        onUploadComplete(data.imageUrl, data.receipt);
+        reset();
+        onClose();
+      } else {
+        const err = await res.json();
+        alert(err.message || "Gagal upload struk.");
+      }
+    } catch {
+      alert("Server error.");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const reset = () => {
+    setMode("select");
+    setPreview(null);
+    setFile(null);
+    setIsUploading(false);
+  };
+
+  const handleClose = () => {
+    reset();
+    onClose();
+  };
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={handleClose}
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 20 }}
+            transition={{ type: "spring", stiffness: 350, damping: 30, mass: 0.8 }}
+            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-full md:h-auto md:max-h-[90vh] bg-[#0a0a0a] border border-zinc-800 md:rounded-[2rem] rounded-none p-6 md:p-8 z-[51] shadow-[0_30px_60px_rgba(0,0,0,0.8)] overflow-hidden"
+          >
+            <div className="absolute -top-20 -right-20 w-40 h-40 blur-[60px] rounded-full pointer-events-none bg-blue-500/15 -z-10" />
+
+            <div className="flex items-center justify-between mb-6 relative z-10">
+              <div className="flex flex-col">
+                <h2 className="text-xl md:text-2xl font-serif text-white tracking-tight">
+                  Upload Struk
+                </h2>
+                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest mt-1">
+                  {mode === "camera" ? "Foto struk belanja" : "Pilih gambar struk"}
+                </span>
+              </div>
+              <button onClick={handleClose} className="p-2 bg-zinc-900 border border-white/5 rounded-full text-zinc-500 hover:text-white transition-colors">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="relative z-10">
+              {mode === "select" && (
+                <div className="grid grid-cols-2 gap-4">
+                  <button
+                    onClick={() => setMode("camera")}
+                    className="flex flex-col items-center gap-4 p-8 rounded-2xl bg-zinc-900/50 border border-white/5 hover:border-zinc-600 transition-all active:scale-95"
+                  >
+                    <div className="w-16 h-16 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+                      <Camera size={28} className="text-blue-400" />
+                    </div>
+                    <span className="text-sm font-mono text-zinc-300">Kamera</span>
+                    <span className="text-[9px] text-zinc-500 text-center">Foto langsung dari kamera</span>
+                  </button>
+
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex flex-col items-center gap-4 p-8 rounded-2xl bg-zinc-900/50 border border-white/5 hover:border-zinc-600 transition-all active:scale-95"
+                  >
+                    <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                      <ImageUp size={28} className="text-emerald-400" />
+                    </div>
+                    <span className="text-sm font-mono text-zinc-300">Gallery</span>
+                    <span className="text-[9px] text-zinc-500 text-center">Pilih dari galeri</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={handleFileSelect}
+                  />
+                </div>
+              )}
+
+              {mode === "camera" && (
+                <div className="flex flex-col gap-4">
+                  <div className="relative rounded-2xl overflow-hidden border border-white/5 bg-black">
+                    <Webcam
+                      ref={webcamRef}
+                      audio={false}
+                      screenshotFormat="image/jpeg"
+                      screenshotQuality={0.8}
+                      videoConstraints={{ facingMode, width: 1080, height: 1920 }}
+                      className="w-full h-80 object-cover"
+                    />
+                    <div className="absolute inset-0 border-2 border-dashed border-white/10 rounded-2xl m-4 pointer-events-none flex items-center justify-center">
+                      <Scan size={32} className="text-white/5" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <button
+                      onClick={() => setFacingMode(m => m === "environment" ? "user" : "environment")}
+                      className="p-3 rounded-full bg-zinc-900 border border-white/5 text-zinc-400 hover:text-white transition-colors"
+                    >
+                      <FlipHorizontal size={18} />
+                    </button>
+                    <button
+                      onClick={captureFromCamera}
+                      className="px-8 py-3 rounded-full bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all active:scale-95"
+                    >
+                      Ambil Foto
+                    </button>
+                    <button
+                      onClick={() => setMode("select")}
+                      className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode === "preview" && preview && (
+                <div className="flex flex-col gap-4">
+                  <div className="rounded-2xl overflow-hidden border border-white/5 bg-black">
+                    <img src={preview} alt="Preview" className="w-full max-h-80 object-contain" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => { reset(); setMode("select"); }}
+                      disabled={isUploading}
+                      className="py-4 rounded-full text-xs font-bold uppercase tracking-widest text-zinc-400 bg-zinc-900 border border-white/5 hover:text-white transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      {isUploading ? "" : "Ambil Ulang"}
+                    </button>
+                    <button
+                      onClick={handleUpload}
+                      disabled={isUploading}
+                      className="py-4 rounded-full text-xs font-bold uppercase tracking-widest text-black bg-white hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isUploading ? (
+                        <><Loader2 size={16} className="animate-spin" /> Memproses...</>
+                      ) : (
+                        <><Scan size={16} /> Proses Struk</>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+}

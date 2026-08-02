@@ -1,30 +1,35 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-// Pastiin path import authOptions lu bener sesuai struktur lu ya
-import { authOptions } from "@/app/api/auth/[...nextauth]/route"; 
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/auth"; // FIX: Import dari lib/auth
 import prisma from "@/lib/prisma";
+
+export const dynamic = 'force-dynamic'; 
 
 // ==========================================
 // 1. NGAMBIL DATA DOMPET (GET)
 // ==========================================
 export async function GET(req: Request) {
+  console.log("API: /api/wallets GET request received");
   try {
     const session = await getServerSession(authOptions);
     
     // Cek user udah login apa belum
     if (!session?.user?.id) {
+      console.log("API: /api/wallets - Unauthorized, no session");
       return NextResponse.json({ message: "Wajib login dulu bos!" }, { status: 401 });
     }
+    console.log("API: /api/wallets - Session found for user:", session.user.id);
 
     // Cari semua dompet punya user yang lagi login
     const wallets = await prisma.wallet.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: 'desc' } // Urutin dari yang paling baru ditambahin
     });
+    console.log("API: /api/wallets - Fetched", wallets.length, "wallets.");
 
     return NextResponse.json(wallets, { status: 200 });
   } catch (error) {
-    console.error("Error GET Wallets:", error);
+    console.error("API: Error GET Wallets:", error);
     return NextResponse.json({ message: "Server lagi ngambek, gagal narik data." }, { status: 500 });
   }
 }
@@ -40,16 +45,16 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    // Tangkep 'limit' dari frontend
-    const { name, type, balance, limit, dueDate } = body;
+    const { name, type, category, balance, limit, dueDate } = body;
 
     const newWallet = await prisma.wallet.create({
       data: {
         userId: session.user.id,
         name,
         type,
-        balance, // Langsung simpen
-        limit,   // Langsung simpen (karena logic udah diatur di Frontend)
+        category: category || null,
+        balance, 
+        limit,   
         dueDate: dueDate || null,
       }
     });

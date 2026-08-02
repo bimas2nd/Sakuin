@@ -1,26 +1,30 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
 export const dynamic = 'force-dynamic'; 
 
 export async function GET(req: Request) {
+  console.log("API: /api/transactions GET request received");
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
+      console.log("API: /api/transactions - Unauthorized, no session");
       return NextResponse.json({ message: "Woy login dulu!" }, { status: 401 });
     }
+    console.log("API: /api/transactions - Session found for user:", session.user.id);
 
     const transactions = await prisma.transaction.findMany({
       where: { userId: session.user.id },
       orderBy: { date: 'desc' }, 
       include: { wallet: true } 
     });
+    console.log("API: /api/transactions - Fetched", transactions.length, "transactions.");
 
     return NextResponse.json(transactions, { status: 200 });
   } catch (error) {
-    console.error("ERROR GET TRANSAKSI:", error);
+    console.error("API: ERROR GET TRANSAKSI:", error);
     return NextResponse.json({ message: "Gagal narik data." }, { status: 500 });
   }
 }
@@ -34,7 +38,7 @@ export async function POST(req: Request) {
 
     const userId = session.user.id;
     const body = await req.json();
-    const { walletId, targetWalletId, type, amount, title, category, date } = body;
+    const { walletId, targetWalletId, type, amount, title, category, date, receiptUrl } = body;
 
     // Cek Dompet Asal dulu bos
     const sourceWallet = await prisma.wallet.findUnique({ where: { id: walletId, userId } });
@@ -79,9 +83,10 @@ export async function POST(req: Request) {
     // Catat history
     const newTx = await prisma.transaction.create({
       data: {
-        userId, walletId, type, amount, title, 
-        category: type === 'transfer' ? 'Transfer' : category, 
-        date: new Date(date)
+        userId, walletId, type, amount, title,
+        category: type === 'transfer' ? 'Transfer' : category,
+        date: new Date(date),
+        receiptUrl: receiptUrl || null
       }
     });
 

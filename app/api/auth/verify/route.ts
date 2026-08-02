@@ -10,11 +10,11 @@ export async function POST(req: Request) {
     });
 
     if (!verificationToken) {
-      return NextResponse.json({ message: "Kode OTP salah bos!" }, { status: 400 });
+      return NextResponse.json({ message: "Invalid verification code." }, { status: 400 });
     }
 
     if (verificationToken.expires < new Date()) {
-      return NextResponse.json({ message: "Kode OTP udah expired, coba daftar ulang." }, { status: 400 });
+      return NextResponse.json({ message: "Verification code has expired. Please register again." }, { status: 400 });
     }
 
     await prisma.user.update({
@@ -26,10 +26,10 @@ export async function POST(req: Request) {
       where: { identifier_token: { identifier: email, token: otp } }
     });
 
-    return NextResponse.json({ message: "Verifikasi sukses! Akun lu udah aktif." }, { status: 200 });
+    return NextResponse.json({ message: "Verification successful! Your account is now active." }, { status: 200 });
 
   } catch (error) {
-    console.error("Error verifikasi:", error);
-    return NextResponse.json({ message: "Server pusing, coba lagi nanti." }, { status: 500 });
+    console.error("Verification error:", error);
+    return NextResponse.json({ message: "Server error. Please try again later." }, { status: 500 });
   }
 }

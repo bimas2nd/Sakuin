@@ -1,52 +1,64 @@
 'use client';
 
-import React from 'react';
-
 export default function AboutSakuin() {
   return (
-    // Mengatur padding biar gak terlalu renggang di HP (py-20 di HP, py-32 di laptop)
     <section id="about" className="relative w-full py-20 md:py-32 bg-[#050505] text-zinc-100 overflow-hidden border-t border-white/5">
-      <div className="max-w-[1400px] mx-auto px-6 md:px-12">
-        
-        {/* Layout Editorial: Kiri buat Heading, Kanan buat Text */}
+      {/* Decorative bg */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-white/[0.015] blur-[180px] pointer-events-none rounded-full" />
+      <div className="absolute bottom-20 right-16 w-2 h-2 rounded-full bg-white/[0.04] hidden md:block" />
+      <div className="absolute top-40 left-20 w-1 h-1 rounded-full bg-white/[0.06] hidden md:block" />
+      <div className="absolute top-[30%] right-[10%] w-px h-20 bg-gradient-to-b from-white/[0.02] to-transparent hidden md:block" />
+      <div className="absolute bottom-[40%] left-[5%] w-px h-28 bg-gradient-to-b from-white/[0.03] to-transparent hidden md:block" />
+      <div
+        className="absolute inset-0 pointer-events-none opacity-[0.04]"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E")`,
+          backgroundRepeat: 'repeat', backgroundSize: '128px 128px',
+        }}
+      />
+
+      <div className="max-w-[1400px] mx-auto px-6 md:px-12 relative z-10">
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-          
-          {/* ===================== LEFT: HEADING ===================== */}
-          {/* KUNCI FIX: sticky diubah jadi lg:sticky biar di HP gak melayang matokin teks lain */}
+
           <div className="lg:col-span-5 lg:sticky lg:top-32 mb-4 lg:mb-0">
             <span className="text-[10px] font-mono uppercase tracking-[0.3em] text-zinc-500 mb-4 md:mb-6 block">
               // Philosophy
             </span>
-            {/* KUNCI FIX: text-4xl di HP, leading-[1.1] di HP biar gak tabrakan atas bawah */}
             <h2 className="text-4xl sm:text-5xl md:text-7xl font-serif leading-[1.1] lg:leading-[0.95] tracking-tight text-white">
               Sakuin <br />
-              <span className="text-zinc-600 italic font-light">bukan sekadar</span> <br />
-              angka.
+              <span className="text-zinc-600 italic font-light">isn&rsquo;t just</span> <br />
+              numbers.
             </h2>
           </div>
 
-          {/* ===================== RIGHT: CONTENT ===================== */}
           <div className="lg:col-span-7 flex flex-col gap-10 md:gap-12">
-            {/* Ukuran teks paragraf utama disesuaikan buat mobile layout */}
             <p className="text-lg md:text-2xl font-light text-zinc-400 leading-relaxed max-w-xl text-left">
-              Kita percaya uang itu energi. Kalau lu biarin dia bocor tanpa arah, lu bakal kehilangan kendali atas waktu dan pilihan lu sendiri.
+              It&rsquo;s about catching the moment between &ldquo;I deserve this&rdquo; and
+              &ldquo;where did my money go.&rdquo; Awareness before analytics.
+              Understanding before action.
             </p>
 
-            {/* Grid Fitur Minimalis */}
-            {/* Jarak gap disesuaikan biar di HP gak terlalu jauh renggangnya */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12 pt-10 md:pt-12 border-t border-zinc-900">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8 pt-10 md:pt-12 border-t border-zinc-900">
               <div>
-                <span className="text-[10px] font-mono text-zinc-600 block mb-3">// 01. Clarity</span>
-                <h4 className="text-lg font-medium mb-2 text-white">Visibilitas Total</h4>
+                <span className="text-[10px] font-mono text-zinc-600 block mb-3">// 01. Awareness</span>
+                <h4 className="text-lg font-medium mb-2 text-white">See the Pattern</h4>
                 <p className="text-sm text-zinc-500 leading-relaxed text-left font-light">
-                  Gak ada lagi istilah 'uang habis buat apa'. Semua terekam, terstruktur, dan transparan.
+                  Know your habits before they know you. Spot the loop before it becomes a lifestyle.
                 </p>
               </div>
               <div>
-                <span className="text-[10px] font-mono text-zinc-600 block mb-3">// 02. Intentionality</span>
-                <h4 className="text-lg font-medium mb-2 text-white">Belanja Sadar</h4>
+                <span className="text-[10px] font-mono text-zinc-600 block mb-3">// 02. Honesty</span>
+                <h4 className="text-lg font-medium mb-2 text-white">No Sugarcoating</h4>
                 <p className="text-sm text-zinc-500 leading-relaxed text-left font-light">
-                  Membantu lu membedakan mana 'kebutuhan' dan mana 'FOMO' yang didorong algoritmik.
+                  Just the real picture. No fluff. No judgment. Just clarity on where you actually stand.
+                </p>
+              </div>
+              <div>
+                <span className="text-[10px] font-mono text-zinc-600 block mb-3">// 03. Freedom</span>
+                <h4 className="text-lg font-medium mb-2 text-white">Take Control</h4>
+                <p className="text-sm text-zinc-500 leading-relaxed text-left font-light">
+                  Control your money before it controls you. Financial freedom starts with a single honest glance.
                 </p>
               </div>
             </div>
@@ -54,11 +66,9 @@ export default function AboutSakuin() {
 
         </div>
 
-        {/* Closing Quote - Element Pemanis */}
-        {/* mt-20 di HP biar gak kepanjangan jidat kosongnya */}
         <div className="mt-20 md:mt-32 pt-16 md:pt-20 border-t border-zinc-900 text-center">
           <p className="text-zinc-600 text-xs md:text-sm italic font-serif tracking-wide">
-            "Kendali finansial adalah bentuk tertinggi dari kebebasan pribadi."
+            "Financial control is the highest form of personal freedom."
           </p>
         </div>
       </div>

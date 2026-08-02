@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import { authOptions } from "@/lib/auth"; // FIX: Import dari lib/auth
 import prisma from "@/lib/prisma";
 
 // ==========================================
@@ -16,7 +16,9 @@ export async function DELETE(
       return NextResponse.json({ message: "Woy login dulu!" }, { status: 401 });
     }
 
-    const { id } = await params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
+
     const deletedWallet = await prisma.wallet.deleteMany({
       where: { 
         id: id,
@@ -48,9 +50,11 @@ export async function PATCH(
       return NextResponse.json({ message: "Woy login dulu!" }, { status: 401 });
     }
 
-    const { id } = await params;
+    const resolvedParams = await params;
+    const { id } = resolvedParams;
+
     const body = await req.json();
-    const { name, type, balance, limit, dueDate } = body;
+    const { name, type, category, balance, limit, dueDate } = body;
 
     const updatedWallet = await prisma.wallet.updateMany({
       where: { 
@@ -60,6 +64,7 @@ export async function PATCH(
       data: {
         name,
         type,
+        category: category || null,
         balance,
         limit,
         dueDate: dueDate || null,

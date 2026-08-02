@@ -91,13 +91,13 @@ const SwipeCard = ({ news, index, isTop, onSwipe, exitDir, total }: any) => {
       initial={{ scale: 0.95, opacity: 0, y: 30 }}
       animate={{ scale: 1 - index * 0.05, y: index * 20, opacity: 1 }}
       transition={{ type: "spring", stiffness: 300, damping: 25 }}
-      exit={(dir) => ({
+      exit={((dir: string) => ({
         x: dir === "right" ? 500 : dir === "super" ? 0 : -500,
         y: dir === "super" ? -600 : (Math.random() - 0.5) * 100,
         opacity: 0,
         rotate: dir === "right" ? 25 : dir === "left" ? -25 : 0,
-        transition: { duration: 0.3, ease: "easeIn" } 
-      })}
+        transition: { duration: 0.3 } 
+      })) as any}
       style={{ x: isTop ? x : 0, rotate: isTop ? rotate : 0, zIndex: 30 - index }}
       drag={isTop ? "x" : false}
       dragConstraints={{ left: 0, right: 0 }}
