@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from "react";
+import React from "react";
 import { Sidebar } from "@/components/ui/sidebar";
 import { 
   Settings, // <-- INI DIA TERSANGKANYA YANG KETINGGALAN
@@ -10,17 +10,14 @@ import {
   Smartphone, 
   ShieldCheck, 
   Bell, 
-  Flame, 
   CreditCard,
   LogOut,
   Save,
   MonitorSmartphone,
   Trash2
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 
 export default function SettingsPage() {
-  const [savageLevel, setSavageLevel] = useState<"soft" | "realist" | "brutal">("brutal");
 
   return (
     <div className="flex h-screen w-full bg-[#050505] text-white overflow-hidden font-sans relative">
@@ -147,66 +144,8 @@ export default function SettingsPage() {
 
             </div>
 
-            {/* KANAN: SAVAGE AI ENGINE & SECURITY (SPAN 5) */}
+            {/* KANAN: SECURITY (SPAN 5) */}
             <div className="lg:col-span-5 flex flex-col gap-8">
-              
-              {/* Box 3: Savage Engine Tuning */}
-              <div className="p-8 rounded-3xl bg-black border border-red-500/30 relative overflow-hidden shadow-[0_30px_60px_rgba(239,68,68,0.05)] flex flex-col gap-6">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 blur-[50px] pointer-events-none" />
-                
-                <div className="flex items-center gap-3 border-b border-red-900/30 pb-4 mb-2 relative z-10">
-                  <Flame size={18} className="text-red-500 animate-pulse" />
-                  <h2 className="text-sm font-mono uppercase tracking-widest text-red-400">Savage AI Tuning</h2>
-                </div>
-
-                <div className="flex flex-col gap-2 relative z-10">
-                  <p className="text-xs text-zinc-400 leading-relaxed mb-4">
-                    Atur seberapa sadis Sakuin menganalisa dan menegur pola pengeluaran lu. Peringatan: Mode Brutal tidak disarankan buat yang gampang baper.
-                  </p>
-                  
-                  <div className="flex flex-col gap-3">
-                    <button 
-                      onClick={() => setSavageLevel("soft")}
-                      className={cn(
-                        "w-full flex items-center justify-between p-4 rounded-xl border transition-all text-left",
-                        savageLevel === "soft" ? "bg-white/10 border-white/20 text-white" : "bg-transparent border-white/5 text-zinc-500 hover:border-white/10"
-                      )}
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">Soft / Sopan</span>
-                        <span className="text-[10px] font-mono uppercase tracking-widest">Sekadar mengingatkan</span>
-                      </div>
-                    </button>
-                    
-                    <button 
-                      onClick={() => setSavageLevel("realist")}
-                      className={cn(
-                        "w-full flex items-center justify-between p-4 rounded-xl border transition-all text-left",
-                        savageLevel === "realist" ? "bg-orange-500/10 border-orange-500/30 text-orange-400" : "bg-transparent border-white/5 text-zinc-500 hover:border-white/10"
-                      )}
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">Realist / Blak-blakan</span>
-                        <span className="text-[10px] font-mono uppercase tracking-widest">Bicara pakai data</span>
-                      </div>
-                    </button>
-
-                    <button 
-                      onClick={() => setSavageLevel("brutal")}
-                      className={cn(
-                        "w-full flex items-center justify-between p-4 rounded-xl border transition-all text-left shadow-lg",
-                        savageLevel === "brutal" ? "bg-red-500/10 border-red-500/50 text-red-400 shadow-[0_0_15px_rgba(239,68,68,0.2)]" : "bg-transparent border-white/5 text-zinc-500 hover:border-white/10"
-                      )}
-                    >
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-medium">Brutal / Unfiltered</span>
-                        <span className="text-[10px] font-mono uppercase tracking-widest">Nyerang personal & mental</span>
-                      </div>
-                      {savageLevel === "brutal" && <span className="w-2 h-2 rounded-full bg-red-500 animate-ping mr-2" />}
-                    </button>
-                  </div>
-                </div>
-              </div>
 
               {/* Box 4: Security & Devices */}
               <div className="p-8 rounded-3xl bg-[#0a0a0a] border border-white/5 shadow-xl flex flex-col gap-6">

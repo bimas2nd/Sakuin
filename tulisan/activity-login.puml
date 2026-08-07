@@ -1,0 +1,47 @@
+@startuml
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam backgroundColor #FFFFFF
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontColor #2B3A4A
+}
+skinparam activityDiamond {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontColor #2B3A4A
+}
+skinparam arrow {
+  Color #444444
+  FontSize 10
+}
+skinparam start {
+  BackgroundColor #5B6B7C
+  Color #5B6B7C
+}
+skinparam stop {
+  BackgroundColor #5B6B7C
+  Color #5B6B7C
+}
+
+start
+:Akses Halaman Login;
+repeat
+  :Pilih Metode Autentikasi;
+  if (Metode autentikasi yang dipilih?) then (Email & Kata Sandi)
+    :Input Email dan Kata Sandi;
+    :Validasi Kredensial pada Basis Data;
+  else (Google OAuth)
+    :Alihkan ke Halaman Autentikasi Google;
+  endif
+  if (Autentikasi berhasil?) then (Ya)
+    :Buat Sesi Pengguna;
+    :Alihkan ke Halaman Dashboard;
+    stop
+  else (Tidak)
+    :Tampilkan Pesan Kesalahan;
+  endif
+repeat while (Ingin mencoba kembali?) is (Ya) not (Tidak)
+stop
+@enduml

@@ -77,11 +77,11 @@ export function Header() {
         
         <Link 
           href="/" 
-          onClick={(e) => scrollToSection(e as any, 'hero')}
+          onClick={(e) => scrollToSection(e, 'hero')}
           className="font-serif text-2xl tracking-widest text-zinc-100 hover:opacity-80 transition-opacity flex items-center gap-1 group"
         >
           SAKUIN
-          <span className="text-emerald-500 text-3xl leading-none transition-colors group-hover:text-white">.</span>
+          <span className="text-zinc-400 text-3xl leading-none transition-colors group-hover:text-white">.</span>
         </Link>
 
         <div className="hidden items-center gap-8 md:flex">

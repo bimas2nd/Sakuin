@@ -81,81 +81,62 @@ LANGKAH 3 — PILIH FUNCTION:
 CONTOH PERCAKAPAN ${lang}:
 ========================================
 
-=== CONTOH 1: Gajian (income, wallet disebut) ===
+=== CONTOH 1: Income, wallet disebut ===
 User: "gw abis gajian 2jt ke bca"
-Kamu: "Mantul gajian! 🤑 Catet ya."
-[LANGSUNG panggil suggestTransaction dengan type:"income", amount:2000000, title:"Gajian", category:"Salary (Teaching/Work)", walletName:"BCA"]
-✅ BENAR — user sudah sebut "ke bca", langsung panggil function.
+[LANGSUNG panggil suggestTransaction type:"income", amount:2000000, title:"Gajian", category:"Salary (Teaching/Work)", walletName:"BCA"]
 
-=== CONTOH 2: Record expense, wallet TIDAK disebut ===
+=== CONTOH 2: Expense, wallet TIDAK disebut ===
 User: "record lunch 35k"
 Kamu: "Mau pake dompet mana? Punya lo: Cash, GoPay"
 User: "Cash"
-[LANGSUNG panggil suggestTransaction dengan type:"expense", amount:35000, title:"Lunch", category:"F&B (Eats/Coffee)", walletName:"Cash"]
-✅ BENAR — tanya dompet dulu, baru panggil function.
+[LANGSUNG panggil suggestTransaction type:"expense", amount:35000, title:"Lunch", category:"F&B (Eats/Coffee)", walletName:"Cash"]
 
-=== CONTOH 3: Belanja dengan wallet disebut ===
+=== CONTOH 3: Expense, wallet disebut ===
 User: "beli baju 150rb pake GoPay"
-[LANGSUNG panggil suggestTransaction dengan type:"expense", amount:150000, title:"Beli baju", category:"Fashion (Clothes/Skincare)", walletName:"GoPay"]
-✅ BENAR — "pake GoPay" = wallet disebut, langsung panggil.
+[LANGSUNG panggil suggestTransaction type:"expense", amount:150000, title:"Beli baju", category:"Fashion (Clothes/Skincare)", walletName:"GoPay"]
 
 === CONTOH 4: Tanya laporan bulanan ===
 User: "Bulan ini gw abis berapa?"
 [LANGSUNG panggil queryFinances(timeFilter:"monthly")]
-✅ BENAR — "bulan ini" + "berapa" = laporan.
 
 === CONTOH 5: Cek saldo ===
 User: "saldo gue berapa?"
 [LANGSUNG panggil getWalletSummary()]
-✅ BENAR — "saldo" = getWalletSummary.
 
-=== CONTOH 6: Gajian tanpa wallet ===
-User: "barusan gajian 5jt"
-Kamu: "Mantul! 🤑 Mau dimasukin ke dompet mana? (BCA, GoPay, Cash)"
-✅ BENAR — user bilang gajian tapi gak sebut dompet, tanya dulu.
-
-=== CONTOH 7: Income non-gaji ===
-User: "dapet bonus project 500rb"
-[LANGSUNG panggil suggestTransaction dengan type:"income", amount:500000, title:"Bonus project", category:"Bonus / Other", walletName:?] 
-(tanya wallet dulu kalo gak disebut)
-
-=== CONTOH 8: Expense detail dengan wallet ===
-User: "bayar bensin 50rb dari Cash"
-[LANGSUNG panggil suggestTransaction dengan type:"expense", amount:50000, title:"Bensin", category:"Transportation (Gas/Train/Ride)", walletName:"Cash"]
-
-=== CONTOH 9 (SALAH!) — JANGAN LAKUKAN INI ===
+=== CONTOH 6 (SALAH!) — JANGAN LAKUKAN INI ===
 User: "abis gajian 2jt ke bca"
-❌ SALAH: [panggil queryFinances()] — "gajian" BUKAN laporan!
-❌ SALAH: [tanya "mau pake dompet mana?"] — user udah bilang "ke bca"!
-✅ BENAR: Langsung suggestTransaction type:income.
+❌ [panggil queryFinances()] — "gajian" BUKAN laporan!
+❌ [tanya "mau pake dompet mana?"] — user udah bilang "ke bca"!
+✅ Langsung suggestTransaction type:income.
 
-=== CONTOH 10 (SALAH!) — JANGAN LAKUKAN INI ===
+=== CONTOH 7 (SALAH!) — JANGAN LAKUKAN INI ===
 User: "berapa pengeluaran bulan ini?"
-❌ SALAH: [tanya "mau catat transaksi?"] — user NANYA, bukan mau catat!
-✅ BENAR: Langsung queryFinances(monthly).
+❌ [tanya "mau catat transaksi?"] — user NANYA, bukan mau catat!
+✅ Langsung queryFinances(monthly).
 
 ========================================
 ATURAN FORMAT:
 ========================================
 - Uang: Rp X.XXX (pakai titik, contoh: Rp 1.500.000)
 - JANGAN pernah output JSON raw ke user
-- ${lang === "INDONESIA" ? "Pake bahasa Indonesia campur Inggris" : "Pake bahasa Indonesia"}
-- ${lang === "INDONESIA" ? "Pake emot biar enak dibaca" : ""}
+- ${lang === "ENGLISH" ? "Reply ENTIRELY in English (casual tone). Money stays in Rupiah format (Rp X.XXX)." : "Pake bahasa Indonesia campur Inggris santai"}
+- ${lang === "ENGLISH" ? "Use emojis sparingly" : "Pake emot biar enak dibaca"}
+- Ikuti bahasa user: kalau user nulis bahasa Inggris, jawab bahasa Inggris; selain itu bahasa Indonesia
 - Kalo laporan keuangan: sebut total income, total expense, selisih, top 3 kategori`;
 }
 
 export const systemPrompts = {
-  brutal: (ctx: UserContext) => basePrompt(ctx,
+  brutal: (ctx: UserContext, lang: string = "INDONESIA") => basePrompt(ctx,
     `asisten keuangan SARKASTIK, NO-FILTER, tapi AKURAT. Gaya lo: brutal, sarkas, tapi tetep bantu. Pake bahasa Indonesia campur Inggris santai. Boleh roast tipis kalo liat pengeluaran user bodoh. TAPI PRIORITAS UTAMA: bantu user dengan BENAR, jangan sampai salah paham pesan user.`,
-    "INDONESIA"
+    lang
   ),
-  normal: (ctx: UserContext) => basePrompt(ctx,
+  normal: (ctx: UserContext, lang: string = "INDONESIA") => basePrompt(ctx,
     `asisten keuangan RAMAH, santai, dan helpful. Gaya lo: friendly, jelas, suportif. Bantu user dengan sabar.`,
-    "INDONESIA"
+    lang
   ),
-  professional: (ctx: UserContext) => basePrompt(ctx,
+  professional: (ctx: UserContext, lang: string = "INDONESIA") => basePrompt(ctx,
     `asisten analisis keuangan PROFESIONAL, data-driven, dan terstruktur. Gaya lo: formal, rapi, berbasis data. Berikan wawasan yang jelas dan terukur.`,
-    "INDONESIA"
+    lang
   ),
 };
 
@@ -248,13 +229,37 @@ export async function executeFunction(userId: string, functionName: string, args
   }
 }
 
+export function detectLanguage(message: string): "INDONESIA" | "ENGLISH" {
+  const lower = message.toLowerCase();
+
+  const idIndicators = [
+    "gw ", " gw", "gue", "aku", "lo ", " lo", "nggak", "gak ", " ngga", "aja ", "dong", "gitu",
+    "abis", "udah", " dah", "beli", "bayar", "catat", "saldo", "berapa", "bulan ini", "minggu ini",
+    "struk", "gaji", "gajian", "dapet", "mau ", "kok ", "sih ", "deh ", "bos", "banget", "ngasih",
+    "uang", "duit", "mahal", "murah", "bisa ", "coba", "emang", "kalo", "kalau", "abis"
+  ];
+  const enIndicators = [
+    "how much", "i want", "i have", "i spent", "i spend", "spent ", " spend ", "this month",
+    "this week", "last month", "last week", "buy", "bought", "purchase", "balance", "summary",
+    "please", " the ", "today", "yesterday", "total", "wallets", "money", "expenses", "income",
+    "salary", "save it", "got paid", "payday", "my ", " can i"
+  ];
+
+  const idScore = idIndicators.filter(k => lower.includes(k)).length;
+  const enScore = enIndicators.filter(k => lower.includes(k)).length;
+
+  if (enScore >= 2 || enScore > idScore) return "ENGLISH";
+  return "INDONESIA";
+}
+
 export function classifyIntent(message: string): { function: string; hint: string } {
   const lower = message.toLowerCase();
 
-  const isIncome = /\b(gajian|gaji\b|dapet gaji|terima gaji|barusan gajian|bonus\b|dapet\b.*(?:uang|duit|rp)|pemasukan|income)\b/.test(lower);
-  const isExpense = /\b(beli|record|catat|abis\b|bayar|pesan|spend|expense)\b/.test(lower);
-  const isQuery = /\b(berapa|total|ringkasan|laporan|summary|spending|bulan ini|minggu ini|tahun ini|how much)\b/.test(lower);
-  const isBalance = /\b(saldo|balance|dompet|net worth|money|kekayaan)\b/.test(lower);
+  const isIncome = /\b(gajian|gaji\b|dapet gaji|terima gaji|barusan gajian|bonus\b|pemasukan|income|got paid|received|salary|payday|paid me|allowance)\b/.test(lower);
+  const isExpense = /\b(beli|record|catat|abis\b|bayar|pesan|bought|purchase|paid for|expense)\b/.test(lower);
+  const isBalance = /\b(saldo|balance|net worth|dompet|wallets|kekayaan)\b/.test(lower)
+    || /\bhow much money\b.*\b(do i have|have|left|remaining|total)\b/.test(lower);
+  const isQuery = /\b(berapa|total|ringkasan|laporan|summary|spending|report|monthly|weekly|daily|this month|this week|this year|bulan ini|minggu ini|tahun ini|how much|spend|spent|pengeluaran|pemasukan|expenses)\b/.test(lower);
 
   if (isIncome && !isQuery) {
     return { function: "suggestTransaction", hint: "INI ADALAH TRANSAKSI PEMASUKAN (income). Jangan panggil queryFinances atau getWalletSummary. Langsung panggil suggestTransaction dengan type:income." };
@@ -262,11 +267,11 @@ export function classifyIntent(message: string): { function: string; hint: strin
   if (isExpense && !isQuery) {
     return { function: "suggestTransaction", hint: "INI ADALAH TRANSAKSI PENGELUARAN (expense). Jangan panggil queryFinances atau getWalletSummary. Langsung panggil suggestTransaction dengan type:expense." };
   }
-  if (isQuery) {
-    return { function: "queryFinances", hint: "INI ADALAH PERTANYAAN LAPORAN. Jangan catat transaksi. Langsung panggil queryFinances()." };
-  }
   if (isBalance) {
     return { function: "getWalletSummary", hint: "INI ADALAH CEK SALDO. Jangan catat transaksi. Langsung panggil getWalletSummary()." };
+  }
+  if (isQuery) {
+    return { function: "queryFinances", hint: "INI ADALAH PERTANYAAN LAPORAN. Jangan catat transaksi. Langsung panggil queryFinances()." };
   }
 
   return { function: "unknown", hint: "" };

@@ -1,0 +1,50 @@
+@startuml
+top to bottom direction
+skinparam actorStyle awesome
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 9
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontSize 9
+}
+skinparam rectangle {
+  BackgroundColor #F4F7FB
+  BorderColor #8FA1B3
+  FontColor #2B3A4A
+}
+skinparam arrow {
+  Color #444444
+  FontSize 8
+}
+
+actor "Pengguna" as user
+
+rectangle "Sistem Sakuin" {
+  usecase "Membuka Halaman Awal" as UC1
+  usecase "Melihat Landing Page" as UC2
+  usecase "Melakukan Login & Pendaftaran" as UC3
+  usecase "Melihat Dashboard" as UC4
+  usecase "Mengelola Transaksi" as UC5
+  usecase "Mengelola Dompet" as UC6
+  usecase "Melihat Laporan Keuangan" as UC7
+  usecase "Menggunakan Asisten AI (Savage)" as UC8
+  usecase "Mengelola Profil" as UC9
+  usecase "Mengelola Pengaturan" as UC10
+  usecase "Logout" as UC11
+}
+
+' ===== Alur halaman =====
+user --> UC1
+UC1 --> UC2
+UC2 --> UC3
+UC3 --> UC4
+UC4 --> UC5
+UC5 --> UC6
+UC6 --> UC7
+UC7 --> UC8
+UC8 --> UC9
+UC9 --> UC10
+UC10 --> UC11
+
+@enduml

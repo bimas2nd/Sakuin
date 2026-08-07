@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Sidebar } from "@/components/ui/sidebar";
 import { WalletModal } from "@/components/modals/wallet-modal";
 import { TransactionModal } from "@/components/modals/transaction-modal";
+import { useDataUpdated } from "@/components/quick-add-provider";
 import { Plus, Trash2, Landmark, CreditCard, Calendar, X, Loader2, Edit3, Tag, AlertTriangle, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -50,6 +51,8 @@ export default function WalletPage() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useDataUpdated(fetchData);
 
   const confirmDelete = async () => {
     if (!deleteConfirmId) return;

@@ -2,14 +2,69 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
+import { ai, GROQ_VISION_MODEL, AI_IS_LOCAL, AI_PROVIDER_LABEL } from "@/lib/llm";
 import { supabaseAdmin } from "@/lib/supabase";
 
-const ollama = new OpenAI({
+const ollamaLocal = new OpenAI({
   baseURL: process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1",
   apiKey: "ollama",
 });
+const LOCAL_VISION_MODEL = process.env.OLLAMA_VISION_MODEL || "qwen2.5vl:7b";
 
-const VISION_MODEL = process.env.OLLAMA_VISION_MODEL || "llama3.2-vision:11b";
+function extractBalancedJson(text: string, startIdx: number): string | null {
+  let depth = 0;
+  let inString = false;
+  let start = -1;
+  for (let i = startIdx; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; continue; }
+    if (ch === '{') {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0 && start >= 0) return text.substring(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function extractReceiptJson(raw: string): any {
+  let cleaned = raw.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+  try { return JSON.parse(cleaned); } catch {}
+
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] !== "{") continue;
+    const block = extractBalancedJson(cleaned, i);
+    if (!block) continue;
+    try { return JSON.parse(block); } catch {}
+  }
+  return null;
+}
+
+function normalizeReceipt(raw: any): any {
+  const data = raw && typeof raw === "object" ? raw : {};
+  const items = Array.isArray(data.items)
+    ? data.items
+      .filter((i: any) => i && typeof i === "object")
+      .map((i: any) => ({
+        name: String(i.name || i.item || i.title || "Item").trim(),
+        price: Number(i.price ?? i.amount ?? 0) || 0
+      }))
+      .filter((i: any) => i.name !== "Item" && i.price > 0)
+    : [];
+  return {
+    items,
+    total: Number(data.total ?? data.amount ?? 0) || 0,
+    date: String(data.date || ""),
+    store: String(data.store || data.merchant || data.vendor || "")
+  };
+}
 
 async function ensureBucket() {
   const { data: buckets } = await supabaseAdmin.storage.listBuckets();
@@ -70,16 +125,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Failed to get public URL" }, { status: 500 });
     }
 
+    // Prepare base64 data URI for Ollama local fallback
     const base64 = buffer.toString("base64");
     const mimeType = file.type;
     const dataUri = `data:${mimeType};base64,${base64}`;
 
-    const visionResponse = await ollama.chat.completions.create({
-      model: VISION_MODEL,
-      messages: [
-        {
-          role: "system",
-          content: `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
+    let visionResponse;
+    try {
+      visionResponse = await ai.chat.completions.create({
+        model: GROQ_VISION_MODEL,
+        messages: [
+          {
+            role: "system",
+            content: `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
 {
   "items": [
     { "name": "nama item", "price": 12345 }
@@ -90,26 +148,58 @@ export async function POST(req: Request) {
 }
 
 Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"items":[],"total":0,"date":"","store":""}`
-        },
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "Bacain struk ini" },
-            { type: "image_url", image_url: { url: dataUri } }
-          ]
-        }
-      ],
-      max_tokens: 1024,
-    });
+          },
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "Bacain struk ini" },
+              { type: "image_url", image_url: { url: imageUrl } }
+            ]
+          }
+        ],
+        max_tokens: 1024,
+      });
+    } catch (cloudErr: any) {
+      const cloudCode = cloudErr?.error?.code || cloudErr?.code || "";
+      const cloudMsg = cloudErr?.message || "";
+      if (cloudCode === "model_not_found" || cloudCode === "model_decommissioned" || cloudMsg.includes("model_not_found") || cloudMsg.includes("model_decommissioned")) {
+        visionResponse = await ollamaLocal.chat.completions.create({
+          model: LOCAL_VISION_MODEL,
+          messages: [
+            {
+              role: "system",
+              content: `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
+{
+  "items": [
+    { "name": "nama item", "price": 12345 }
+  ],
+  "total": 12345,
+  "date": "YYYY-MM-DD jika terbaca",
+  "store": "nama toko jika terbaca"
+}
+
+Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"items":[],"total":0,"date":"","store":""}`
+            },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: "Bacain struk ini" },
+                { type: "image_url", image_url: { url: dataUri } }
+              ]
+            }
+          ],
+          max_tokens: 1024,
+        });
+      } else {
+        throw cloudErr;
+      }
+    }
 
     const rawText = visionResponse.choices[0]?.message?.content || "{}";
-    let receiptData: any = {};
+    let receiptData = normalizeReceipt(extractReceiptJson(rawText));
 
-    try {
-      const cleaned = rawText.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-      receiptData = JSON.parse(cleaned);
-    } catch {
-      receiptData = { items: [], total: 0, date: "", store: "" };
+    if (receiptData.items.length === 0) {
+      receiptData = normalizeReceipt(null);
     }
 
     return NextResponse.json({
@@ -119,12 +209,40 @@ Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"item
 
   } catch (error: any) {
     console.error("Receipt OCR Error:", error);
+    const status = error?.status || error?.error?.code || error?.code || 0;
     const msg = error?.message || "";
-    if (msg.includes("ECONNREFUSED") || msg.includes("connect")) {
-      return NextResponse.json({ message: "Ollama gak jalan. Jalankan: ollama serve" }, { status: 503 });
+
+    if (status === 429) {
+      return NextResponse.json({
+        error: "Rate limit exceeded. The AI provider is currently busy. Please wait a moment and try again.",
+      }, { status: 429 });
+    }
+
+    if (status === 400) {
+      return NextResponse.json({
+        error: "Bad request. The AI model could not process the prompt or image format.",
+      }, { status: 400 });
+    }
+
+    if (msg.includes("401") || msg.includes("invalid api key") || msg.includes("Incorrect API key")) {
+      return NextResponse.json({ message: "API key AI salah atau kadaluarsa. Cek variabel `AI_API_KEY` di .env.\nDaftar gratis di https://console.groq.com" }, { status: 401 });
+    }
+    if (msg.includes("ECONNREFUSED") || msg.includes("connect") || msg.includes("ENOTFOUND")) {
+      return NextResponse.json({
+        message: AI_IS_LOCAL
+          ? "Ollama gak jalan. Jalankan: ollama serve"
+          : `Gagal terhubung ke provider AI (${AI_PROVIDER_LABEL}). Cek koneksi internet & konfigurasi.`
+      }, { status: 503 });
     }
     if (msg.includes("model") && (msg.includes("not found") || msg.includes("404"))) {
-      return NextResponse.json({ message: `Model ${VISION_MODEL} belum di-pull. Jalankan: ollama pull ${VISION_MODEL}` }, { status: 404 });
+      return NextResponse.json({
+        message: AI_IS_LOCAL
+          ? `Model ${GROQ_VISION_MODEL} belum di-pull. Jalankan: ollama pull ${GROQ_VISION_MODEL}`
+          : `Model "${GROQ_VISION_MODEL}" tidak tersedia di provider (${AI_PROVIDER_LABEL}). Cek variabel AI_VISION_MODEL.`
+      }, { status: 404 });
+    }
+    if (msg.includes("429")) {
+      return NextResponse.json({ message: "Rate limit provider AI kena. Tunggu sebentar lalu coba lagi." }, { status: 429 });
     }
     return NextResponse.json({ message: "Gagal baca struk." }, { status: 500 });
   }

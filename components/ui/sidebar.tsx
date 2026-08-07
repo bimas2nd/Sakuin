@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -17,6 +17,7 @@ import {
   User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQuickAdd } from "@/components/quick-add-provider";
 
 interface SidebarProps {
   hideLogo?: boolean;
@@ -46,8 +47,8 @@ const mobileNavRight = [
 
 export function Sidebar({ hideLogo, onCreateTransaction, onCreateWallet }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { data: session } = useSession();
+  const { openTransaction: quickAddTransaction, openWallet: quickAddWallet } = useQuickAdd();
   const [showActions, setShowActions] = useState(false);
 
   const userName = session?.user?.name || "Buddy";
@@ -60,7 +61,7 @@ export function Sidebar({ hideLogo, onCreateTransaction, onCreateWallet }: Sideb
     if (onCreateTransaction) {
       onCreateTransaction();
     } else {
-      router.push('/dashboard');
+      quickAddTransaction();
     }
   };
 
@@ -69,7 +70,7 @@ export function Sidebar({ hideLogo, onCreateTransaction, onCreateWallet }: Sideb
     if (onCreateWallet) {
       onCreateWallet();
     } else {
-      router.push('/wallet');
+      quickAddWallet();
     }
   };
 

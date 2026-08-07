@@ -85,7 +85,7 @@ export async function POST(req: Request) {
     await transporter.sendMail({
       from: process.env.SMTP_USER,
       to: email,
-      subject: "Kode Verifikasi Sakuin Anda",
+      subject: "Your Sakuin Verification Code",
       html: `
         <table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0; padding:0; background-color:#09090b;">
           <tr>
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
                       Hello, ${name}.
                     </p>
                     <p style="font-family:Arial,Helvetica,sans-serif; font-size:13px; color:#71717a; margin:16px 0 0; line-height:1.8;">
-                      Kamu baru saja membuat akun di Sakuin. Gunakan kode verifikasi di bawah ini untuk menyelesaikan pendaftaran.
+                      You've just created an account with Sakuin. Use the verification code below to complete your registration.
                     </p>
                   </td>
                 </tr>
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
                     <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.06);">
                       <tr>
                         <td style="padding:28px 32px; text-align:center;">
-                          <p style="font-family:Arial,Helvetica,sans-serif; font-size:9px; color:#52525b; margin:0 0 16px; text-transform:uppercase; letter-spacing:3px;">Kode Verifikasi</p>
+                          <p style="font-family:Arial,Helvetica,sans-serif; font-size:9px; color:#52525b; margin:0 0 16px; text-transform:uppercase; letter-spacing:3px;">Verification Code</p>
                           <table cellpadding="0" cellspacing="0" border="0" align="center">
                             <tr>
                               ${otp.split("").map((digit: string, i: number) => `
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
                 <tr>
                   <td style="padding:24px 48px 0;">
                     <p style="font-family:Arial,Helvetica,sans-serif; font-size:12px; color:#3f3f46; margin:0; line-height:1.8;">
-                      Kode ini berlaku selama <span style="color:#71717a;">15 menit</span>. Jangan bagikan kode ini ke siapapun. Jika kamu tidak merasa mendaftar, abaikan email ini.
+                      This code is valid for <span style="color:#71717a;">15 minutes</span>. Don't share it with anyone. If you didn't sign up, you can safely ignore this email.
                     </p>
                   </td>
                 </tr>

@@ -2,8 +2,18 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
-import { systemPrompts, tools, executeFunction, classifyIntent, extractWalletName, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/ai";
+import { systemPrompts, tools, executeFunction, classifyIntent, detectLanguage, extractWalletName, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/ai";
+import { ai, GROQ_CHAT_MODEL, GROQ_VISION_MODEL, AI_PROVIDER_LABEL, AI_IS_LOCAL } from "@/lib/llm";
 import prisma from "@/lib/prisma";
+import fs from "fs";
+
+const debugLog = (msg: string) => {
+  if (process.env.AI_DEBUG_LOG) {
+    try { fs.appendFileSync(process.env.AI_DEBUG_LOG, `${Date.now()} ${msg}\n`); } catch {}
+  } else {
+    console.log(`[savage-ai] ${msg}`);
+  }
+};
 
 const WALLET_VALIDATION_PROMPT = `\n\nRESPONSE FORMATTING RULES:
 - Always format money as Rp X.XXX (use period for thousands, e.g. Rp 1.500.000)
@@ -20,13 +30,16 @@ const RECEIPT_SYSTEM_INSTRUCTION = `\n\nRECEIPT PROTOCOL (IKUTI LANGKAH INI):
 5. Kalau user belum specify barang dari struk, TANYAKAN dulu barangnya apa aja`;
 
 
-const ollama = new OpenAI({
+const ollama = ai;
+
+const ollamaLocal = new OpenAI({
   baseURL: process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1",
   apiKey: "ollama",
 });
+const LOCAL_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "qwen3:4b-instruct";
 
-const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "llama3.1:8b";
-const VISION_MODEL = process.env.OLLAMA_VISION_MODEL || "llama3.2-vision:11b";
+const CHAT_MODEL = GROQ_CHAT_MODEL;
+const VISION_MODEL = GROQ_VISION_MODEL;
 
 async function getContext(userId: string, name: string) {
   const wallets = await prisma.wallet.findMany({ where: { userId } });
@@ -106,20 +119,47 @@ function extractToolCall(text: string): { name: string; args: any } | null {
   return null;
 }
 
+function parseAmountValue(raw: any): number {
+  if (raw == null) return 0;
+  if (typeof raw === "number") return Math.round(raw);
+  let s = String(raw).trim().toLowerCase().replace(/\brp\s*/g, "").replace(/\s+/g, " ").trim();
+  if (!s) return 0;
+  const m = s.match(/^([\d.,]+)\s*(ribu|rb|jt|juta|million|mln|mio|miliar|milyar|billion|k|m)?$/);
+  if (m && m[2]) {
+    let value = parseFloat(m[1].replace(/,/g, "."));
+    if (isNaN(value)) return 0;
+    const suf = m[2];
+    if (suf === "k" || suf === "rb" || suf === "ribu") value *= 1e3;
+    else if (suf === "miliar" || suf === "milyar" || suf === "billion") value *= 1e9;
+    else value *= 1e6;
+    return Math.round(value);
+  }
+  const digits = s.replace(/\D/g, "");
+  return digits ? parseInt(digits, 10) : 0;
+}
+
 function isValidToolArgs(args: any): boolean {
   if (!args) return false;
-  const amount = args.amount;
-  const numAmount = typeof amount === "number" ? amount : parseInt(String(amount || "0").replace(/\D/g, ""), 10);
+  const numAmount = parseAmountValue(args.amount);
   if (!numAmount || numAmount <= 0) return false;
   if (!args.walletName) return false;
   return true;
 }
 
+function invalidSuggestionReply(args: any, hasContent: string): string {
+  const numAmount = parseAmountValue(args.amount);
+  const missing: string[] = [];
+  if (!numAmount || numAmount <= 0) missing.push("berapa nominalnya");
+  if (!args.walletName) missing.push("pake dompet mana");
+  const hint = missing.length ? `Gw butuh info dulu: ${missing.join(" sama ")}?` : "Ada yang kurang. Mau catat apa?";
+  return hasContent ? `${hasContent}\n\n${hint}` : hint;
+}
+
 function normalizeToolArgs(args: any): any {
-  const amount = typeof args.amount === "number" ? args.amount : parseInt(String(args.amount || "0").replace(/\D/g, ""), 10);
+  const amount = parseAmountValue(args.amount);
   return {
     type: args.type || "expense",
-    amount: isNaN(amount) ? 0 : amount,
+    amount: amount || 0,
     title: args.title || args.category || "Transaction",
     category: args.category || "",
     walletName: args.walletName || "",
@@ -170,8 +210,45 @@ async function followUpAfterFunction(
     }]
   });
   messages.push({ role: "tool", tool_call_id: toolCallId, content: JSON.stringify(funcResult) });
-  const followUp = await ollama.chat.completions.create({ model, messages, max_tokens: 2048 });
+  let followUp;
+  try {
+    followUp = await safeChatCompletion(model, messages, 2048);
+  } catch (e: any) {
+    const code = e?.error?.code || e?.code || "";
+    const msg = e?.message || "";
+    if (code === "rate_limit_exceeded" || msg.includes("ECONNREFUSED") || msg.includes("ENOTFOUND")) {
+      followUp = await ollamaLocal.chat.completions.create({ model: LOCAL_CHAT_MODEL, messages, max_tokens: 2048 });
+    } else {
+      throw e;
+    }
+  }
   return { reply: followUp.choices[0].message.content || "...", action: null };
+}
+
+async function safeChatCompletion(
+  model: string,
+  messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[],
+  maxTokens: number,
+  tools?: OpenAI.Chat.Completions.ChatCompletionTool[]
+): Promise<OpenAI.Chat.Completions.ChatCompletion> {
+  const params: any = { model, messages, max_tokens: maxTokens };
+  if (tools && tools.length > 0) params.tools = tools;
+  try {
+    return await ollama.chat.completions.create(params);
+  } catch (err: any) {
+    const status = err?.error?.code || err?.code || 0;
+    if (status === 429) {
+      const e: any = new Error("Rate limit exceeded");
+      e.status = 429;
+      throw e;
+    }
+    if (status === 400) {
+      const e: any = new Error("Bad request");
+      e.status = 400;
+      throw e;
+    }
+    throw err;
+  }
 }
 
 async function callOllama(
@@ -204,14 +281,28 @@ async function callOllama(
   messages.push({ role: "user", content: userContent });
 
   let response;
-  try {
-    response = await ollama.chat.completions.create({
-      model, messages, tools, tool_choice: "auto", max_tokens: 2048,
-    });
-  } catch {
-    response = await ollama.chat.completions.create({
-      model, messages, max_tokens: 2048,
-    });
+  const tModel0 = Date.now();
+    try {
+      debugLog(`PRE model=${model} messages=${messages.length} sysLen=${systemPrompt.length} tools=${tools.length}`);
+      response = await safeChatCompletion(model, messages, 2048, tools);
+    debugLog(`model call w/ tools: ${Date.now() - tModel0}ms`);
+  } catch (primaryErr: any) {
+    const primaryCode = primaryErr?.error?.code || primaryErr?.code || "";
+    const primaryMsg = primaryErr?.message || "";
+    if (primaryCode === "rate_limit_exceeded" || primaryMsg.includes("ECONNREFUSED") || primaryMsg.includes("ENOTFOUND")) {
+      try {
+        response = await ollamaLocal.chat.completions.create({
+          model: LOCAL_CHAT_MODEL, messages, max_tokens: 2048,
+        });
+        debugLog(`fallback to local Ollama: ${Date.now() - tModel0}ms`);
+      } catch {
+        response = await safeChatCompletion(model, messages, 2048);
+        debugLog(`model call w/o tools (fallback): ${Date.now() - tModel0}ms`);
+      }
+    } else {
+      response = await safeChatCompletion(model, messages, 2048);
+      debugLog(`model call w/o tools (fallback): ${Date.now() - tModel0}ms`);
+    }
   }
 
   const choice = response.choices[0];
@@ -234,16 +325,21 @@ async function callOllama(
   if (!ftc) return { reply: choice.message.content || "...", action: null as null };
 
   if (ftc.function.name === "suggestTransaction") {
-    const args = JSON.parse(ftc.function.arguments);
-    if (!isValidToolArgs(args)) {
-      return { reply: choice.message.content || "...", action: null as null };
+    let args: any;
+    try { args = JSON.parse(ftc.function.arguments); } catch { args = null; }
+    if (!args || !isValidToolArgs(args)) {
+      return { reply: invalidSuggestionReply(args, choice.message.content || ""), action: null as null };
     }
     return await handleSuggestTransaction(args, ctx, receiptUrl);
   }
 
   const funcCalls = toolCalls.filter(tc => tc.type === 'function') as OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall[];
   const results = await Promise.all(
-    funcCalls.map(tc => executeFunction(userId, tc.function.name, JSON.parse(tc.function.arguments)))
+    funcCalls.map(async tc => {
+      let parsedArgs: any = {};
+      try { parsedArgs = JSON.parse(tc.function.arguments); } catch {}
+      return executeFunction(userId, tc.function.name, parsedArgs);
+    })
   );
 
   messages.push({
@@ -257,13 +353,16 @@ async function callOllama(
     messages.push({ role: "tool", tool_call_id: funcCalls[i].id, content: JSON.stringify(results[i]) });
   }
 
-  const followUp = await ollama.chat.completions.create({ model, messages, max_tokens: 2048 });
+  const followUp = await safeChatCompletion(model, messages, 2048);
   return { reply: followUp.choices[0].message.content || "...", action: null as null };
 }
 
 export async function POST(req: Request) {
   try {
+    const tReq0 = Date.now();
+    debugLog("START");
     const session = await getServerSession(authOptions);
+    debugLog(`getServerSession: ${Date.now() - tReq0}ms`);
     if (!session?.user?.id) {
       return NextResponse.json({ reply: "Please login first." }, { status: 401 });
     }
@@ -278,8 +377,10 @@ export async function POST(req: Request) {
     }
 
     const ctx = await getContext(session.user.id, session.user?.name || "Buddy");
+    debugLog(`getContext: ${Date.now() - tReq0}ms`);
     const pKey = ((personality === "normal" || personality === "professional") ? personality : "brutal") as keyof typeof systemPrompts;
-    let systemPrompt = systemPrompts[pKey](ctx);
+    const langKey = detectLanguage(userMessage);
+    let systemPrompt = systemPrompts[pKey](ctx, langKey);
 
     const intent = classifyIntent(userMessage);
     if (intent.function !== "unknown") {
@@ -301,11 +402,33 @@ export async function POST(req: Request) {
 
   } catch (error: any) {
     console.error("Ollama Error:", error);
+    const status = error?.status || error?.error?.code || error?.code || 0;
     const msg = error?.message || "";
 
-    if (msg.includes("ECONNREFUSED") || msg.includes("connect") || msg.includes("econn")) {
+    if (status === 429) {
       return NextResponse.json({
-        reply: "⚠️ Ollama gak jalan. Buka terminal, jalankan: **ollama serve**\nDownload: https://ollama.com",
+        error: "Rate limit exceeded. The AI provider is currently busy. Please wait a moment and try again.",
+      }, { status: 429 });
+    }
+
+    if (status === 400) {
+      return NextResponse.json({
+        error: "Bad request. The AI model could not process the prompt or image format.",
+      }, { status: 400 });
+    }
+
+    if (msg.includes("401") || msg.includes("invalid api key") || msg.includes("Incorrect API key")) {
+      return NextResponse.json({
+        reply: "⚠️ API key AI salah atau kadaluarsa. Cek variabel `AI_API_KEY` di .env.\nDaftar gratis di https://console.groq.com",
+        action: null
+      }, { status: 401 });
+    }
+
+    if (msg.includes("ECONNREFUSED") || msg.includes("connect") || msg.includes("econn") || msg.includes("ENOTFOUND")) {
+      return NextResponse.json({
+        reply: AI_IS_LOCAL
+          ? "⚠️ Ollama gak jalan. Buka terminal, jalankan: **ollama serve**\nDownload: https://ollama.com"
+          : `⚠️ Gagal terhubung ke provider AI (${AI_PROVIDER_LABEL}). Cek koneksi internet & konfigurasi AI_BASE_URL.`,
         action: null
       }, { status: 503 });
     }
@@ -313,14 +436,22 @@ export async function POST(req: Request) {
     if (msg.includes("model") && (msg.includes("not found") || msg.includes("404"))) {
       const failedModel = msg.includes(VISION_MODEL) ? VISION_MODEL : CHAT_MODEL;
       return NextResponse.json({
-        reply: `⚠️ Model "${failedModel}" belum di-pull. Jalankan:\n**ollama pull ${failedModel}**`,
+        reply: AI_IS_LOCAL
+          ? `⚠️ Model "${failedModel}" belum di-pull. Jalankan:\n**ollama pull ${failedModel}**`
+          : `⚠️ Model "${failedModel}" tidak tersedia di provider (${AI_PROVIDER_LABEL}). Cek variabel AI_CHAT_MODEL / AI_VISION_MODEL.`,
         action: null
       }, { status: 404 });
     }
 
+    if (msg.includes("429")) {
+      return NextResponse.json({
+        reply: "⚠️ Rate limit provider AI kena. Tunggu sebentar lalu coba lagi.",
+        action: null
+      }, { status: 429 });
+    }
+
     return NextResponse.json({
-      reply: `Error: ${msg.substring(0, 200)}`,
-      action: null
+      error: "An unexpected error occurred while processing your request.",
     }, { status: 500 });
   }
 }

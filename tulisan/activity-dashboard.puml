@@ -1,0 +1,53 @@
+@startuml
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 11
+skinparam backgroundColor #FFFFFF
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontColor #2B3A4A
+}
+skinparam activityDiamond {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontColor #2B3A4A
+}
+skinparam arrow {
+  Color #444444
+  FontSize 10
+}
+skinparam start {
+  BackgroundColor #5B6B7C
+  Color #5B6B7C
+}
+skinparam stop {
+  BackgroundColor #5B6B7C
+  Color #5B6B7C
+}
+
+start
+:Pengguna Masuk ke Halaman Dashboard;
+:Sistem Mengambil Data Transaksi dan Dompet;
+:Sistem Menghitung Ringkasan Keuangan (Net Worth, Total Pengeluaran, Health Score);
+:Sistem Menampilkan Dashboard;
+if (Aksi yang dipilih pengguna?) then (Mencatat Transaksi)
+  :Membuka Form Catat Transaksi;
+  :Mengisi Data Transaksi;
+  :Menyimpan Transaksi;
+  :Dashboard Diperbarui;
+elseif (Membuat Dompet)
+  :Membuka Form Buat Dompet;
+  :Mengisi Data Dompet;
+  :Menyimpan Dompet;
+  :Dashboard Diperbarui;
+elseif (Mengelola Transaksi Terbaru)
+  :Mencari atau Mengklik Transaksi;
+  :Mengedit atau Menghapus Transaksi;
+  :Dashboard Diperbarui;
+elseif (Membuka Modul Lain)
+  :Navigasi ke Modul Terkait (Transaksi, Laporan, AI, Profil);
+else (Logout)
+  :Keluar dari Aplikasi;
+endif
+stop
+@enduml

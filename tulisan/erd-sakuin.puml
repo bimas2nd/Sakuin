@@ -1,0 +1,96 @@
+@startuml
+left to right direction
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 9
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #5B6B7C
+  FontColor #2B3A4A
+}
+skinparam ArrowColor #444444
+
+entity "User" as user {
+  * id : String <<PK>>
+  o username : String <<UNIQUE>>
+  o name : String
+  o email : String <<UNIQUE>>
+  o emailVerified : DateTime
+  o image : String
+  o password : String
+  * createdAt : DateTime
+  * updatedAt : DateTime
+}
+
+entity "Wallet" as wallet {
+  * id : String <<PK>>
+  * userId : String <<FK>>
+  * name : String
+  * type : String
+  o category : String
+  * balance : Float
+  o limit : Float
+  o dueDate : String
+  * createdAt : DateTime
+  * updatedAt : DateTime
+}
+
+entity "Transaction" as trans {
+  * id : String <<PK>>
+  * userId : String <<FK>>
+  * walletId : String <<FK>>
+  * type : String
+  * amount : Float
+  * title : String
+  * category : String
+  * date : DateTime
+  o receiptUrl : String
+  * createdAt : DateTime
+  * updatedAt : DateTime
+}
+
+entity "Category" as category {
+  * id : String <<PK>>
+  * userId : String <<FK>>
+  * name : String
+  * type : String
+  * createdAt : DateTime
+  * updatedAt : DateTime
+}
+
+entity "Account" as account {
+  * id : String <<PK>>
+  * userId : String <<FK>>
+  * type : String
+  * provider : String
+  * providerAccountId : String
+  o refresh_token : String
+  o access_token : String
+  o expires_at : Int
+  o token_type : String
+  o scope : String
+  o id_token : String
+  o session_state : String
+}
+
+entity "Session" as session {
+  * id : String <<PK>>
+  * sessionToken : String <<UNIQUE>>
+  * userId : String <<FK>>
+  * expires : DateTime
+}
+
+entity "VerificationToken" as verificationtoken {
+  * identifier : String
+  * token : String <<UNIQUE>>
+  * expires : DateTime
+}
+
+' ===== Relasi =====
+user ||--o{ wallet
+user ||--o{ category
+user ||--o{ trans
+user ||--o{ account
+user ||--o{ session
+wallet ||--o{ trans
+
+@enduml

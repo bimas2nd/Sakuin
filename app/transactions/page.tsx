@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { Sidebar } from "@/components/ui/sidebar";
 import { WalletModal } from "@/components/modals/wallet-modal";
 import { TransactionModal } from "@/components/modals/transaction-modal";
+import { useDataUpdated } from "@/components/quick-add-provider";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   ArrowRightLeft, ArrowUpRight, ArrowDownRight, Search, 
@@ -79,6 +80,8 @@ export default function TransactionsPage() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useDataUpdated(fetchData);
 
   const filteredData = useMemo(() => {
     return transactions.filter(tx => {

@@ -193,9 +193,13 @@ export function WalletModal({ isOpen, onClose, onSaved, editingWallet }: WalletM
       if (res.ok) {
         onSaved();
         onClose();
+      } else {
+        const err = await res.json().catch(() => null);
+        alert(err?.message || "Gagal menyimpan dompet. Coba lagi.");
       }
     } catch (error) {
       console.error("Failed to save wallet:", error);
+      alert("Gagal menyimpan dompet. Coba lagi.");
     } finally {
       setIsSubmitting(false);
     }
@@ -215,7 +219,7 @@ export function WalletModal({ isOpen, onClose, onSaved, editingWallet }: WalletM
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ type: "spring", stiffness: 350, damping: 30, mass: 0.8 }}
-            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-full md:h-auto md:max-h-[90vh] bg-[#0a0a0a] border border-zinc-800 md:rounded-3xl p-6 md:p-8 z-[101] overflow-hidden md:overflow-y-auto md:[&::-webkit-scrollbar]:hidden"
+            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-[100dvh] md:h-auto md:max-h-[90vh] bg-[#0a0a0a] border border-zinc-800 md:rounded-3xl p-6 md:p-8 z-[101] overflow-y-auto md:overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
             <div className="flex items-center justify-between mb-8">
               <div>

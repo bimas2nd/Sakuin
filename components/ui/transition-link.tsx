@@ -73,7 +73,7 @@ export function TransitionLink({ href, children, className, onClick, variant = '
     });
 
     const text = document.createElement('div');
-    text.innerHTML = 'SAKUIN<span style="color:#10b981">.</span>';
+    text.innerHTML = 'SAKUIN<span style="color:#ffffff">.</span>';
     Object.assign(text.style, {
       color: 'white',
       fontFamily: 'serif',

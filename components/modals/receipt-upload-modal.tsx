@@ -20,6 +20,7 @@ export function ReceiptUploadModal({
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
+  const [cameraError, setCameraError] = useState(false);
   const webcamRef = useRef<Webcam>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -65,7 +66,7 @@ export function ReceiptUploadModal({
         onClose();
       } else {
         const err = await res.json();
-        alert(err.message || "Gagal upload struk.");
+        alert(err.message || err.error || "Gagal upload struk.");
       }
     } catch {
       alert("Server error.");
@@ -100,7 +101,7 @@ export function ReceiptUploadModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ type: "spring", stiffness: 350, damping: 30, mass: 0.8 }}
-            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-full md:h-auto md:max-h-[90vh] bg-[#0a0a0a] border border-zinc-800 md:rounded-[2rem] rounded-none p-6 md:p-8 z-[51] shadow-[0_30px_60px_rgba(0,0,0,0.8)] overflow-hidden"
+            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-full md:h-auto md:max-h-[90vh] bg-[#0a0a0a] border border-zinc-800 md:rounded-[2rem] rounded-none p-6 md:p-8 pb-[calc(1.5rem+env(safe-area-inset-bottom))] z-[51] shadow-[0_30px_60px_rgba(0,0,0,0.8)] overflow-hidden"
           >
             <div className="absolute -top-20 -right-20 w-40 h-40 blur-[60px] rounded-full pointer-events-none bg-blue-500/15 -z-10" />
 
@@ -122,7 +123,7 @@ export function ReceiptUploadModal({
               {mode === "select" && (
                 <div className="grid grid-cols-2 gap-4">
                   <button
-                    onClick={() => setMode("camera")}
+                    onClick={() => { setCameraError(false); setMode("camera"); }}
                     className="flex flex-col items-center gap-4 p-8 rounded-2xl bg-zinc-900/50 border border-white/5 hover:border-zinc-600 transition-all active:scale-95"
                   >
                     <div className="w-16 h-16 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
@@ -146,7 +147,6 @@ export function ReceiptUploadModal({
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     className="hidden"
                     onChange={handleFileSelect}
                   />
@@ -163,10 +163,26 @@ export function ReceiptUploadModal({
                       screenshotQuality={0.8}
                       videoConstraints={{ facingMode, width: 1080, height: 1920 }}
                       className="w-full h-80 object-cover"
+                      onUserMedia={() => setCameraError(false)}
+                      onUserMediaError={() => setCameraError(true)}
                     />
                     <div className="absolute inset-0 border-2 border-dashed border-white/10 rounded-2xl m-4 pointer-events-none flex items-center justify-center">
                       <Scan size={32} className="text-white/5" />
                     </div>
+                    {cameraError && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6 bg-black/70">
+                        <Camera size={28} className="text-zinc-600" />
+                        <p className="text-xs text-zinc-400 leading-relaxed">
+                          Kamera tidak bisa dibuka. Periksa izin kamera, atau pilih foto dari galeri.
+                        </p>
+                        <button
+                          onClick={() => { setCameraError(false); setMode("select"); }}
+                          className="text-[10px] font-mono text-zinc-400 hover:text-white underline underline-offset-4 transition-colors"
+                        >
+                          Pilih dari galeri
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between">
                     <button

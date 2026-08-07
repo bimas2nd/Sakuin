@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Tag, Calendar, Wallet as WalletIcon, ArrowUpRight, ArrowDownRight, ArrowRightLeft, ChevronDown, Plus, Loader2, Briefcase, Activity, AlertTriangle, Edit2, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getLocalDateKey } from "@/lib/utils";
 
 const EXPENSE_CATEGORIES = [
   "F&B (Eats/Coffee)", "Entertainment (Games/Streaming)",
@@ -44,7 +44,7 @@ export function TransactionModal({
   const [amount, setAmount] = useState("");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getLocalDateKey());
   const [selectedWalletId, setSelectedWalletId] = useState("");
   const [targetWalletId, setTargetWalletId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -71,7 +71,7 @@ export function TransactionModal({
         setAmount("");
         setTitle("");
         setCategory(EXPENSE_CATEGORIES[0]);
-        setDate(new Date().toISOString().split('T')[0]);
+        setDate(getLocalDateKey());
         setTargetWalletId("");
       }
       setIsAddingCategory(false);
@@ -157,7 +157,10 @@ export function TransactionModal({
         })
       });
       if (res.ok) { onSaved(); onClose(); }
-      else { alert("Failed to save!"); }
+      else {
+        const err = await res.json().catch(() => null);
+        alert(err?.message || "Failed to save!");
+      }
     } catch (error) { alert("Server error."); } finally { setIsSubmitting(false); }
   };
 
@@ -352,75 +355,117 @@ export function TransactionModal({
 
       {/* --- DELETE CONFIRMATION MODAL --- */}
       <AnimatePresence>
-        {deleteTxId && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => !isDeleting && onDeleteCancel?.()}
-              className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60]"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 30 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 30 }}
-              transition={{ type: "spring", duration: 0.5 }}
-              className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] max-w-sm bg-[#0a0a0a] border border-red-500/10 rounded-[2rem] p-6 z-[61] shadow-[0_30px_60px_rgba(0,0,0,0.8),0_0_60px_rgba(239,68,68,0.08)] overflow-visible"
-            >
-              <div className="absolute -top-20 -right-20 w-40 h-40 blur-[60px] rounded-full pointer-events-none bg-red-500/10 -z-10" />
+        {deleteTxId && (() => {
+          const tx = transactions.find((t: any) => t.id === deleteTxId);
+          const isIncome = tx?.type === 'income';
+          const isTransfer = tx?.type === 'transfer';
+          const TypeIcon = isIncome ? ArrowUpRight : isTransfer ? ArrowRightLeft : ArrowDownRight;
+          const typeTint = isIncome
+            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+            : isTransfer
+              ? "bg-blue-500/10 text-blue-400 border-blue-500/20"
+              : "bg-red-500/10 text-red-400 border-red-500/20";
+          const amountColor = isIncome ? "text-emerald-400" : isTransfer ? "text-blue-400" : "text-zinc-100";
+          const sign = isIncome ? "+" : isTransfer ? "" : "−";
+          return (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                onClick={() => !isDeleting && onDeleteCancel?.()}
+                className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60]"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 30 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: 30 }}
+                transition={{ type: "spring", duration: 0.5 }}
+                className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] max-w-sm bg-[#0a0a0a] border border-red-500/10 rounded-[2rem] overflow-hidden z-[61] shadow-[0_30px_60px_rgba(0,0,0,0.8),0_0_60px_rgba(239,68,68,0.08)]"
+              >
+                <div className="absolute top-0 left-6 right-6 h-[2px] rounded-full bg-gradient-to-r from-transparent via-red-500/60 to-transparent" />
+                <div className="absolute -top-20 -right-20 w-40 h-40 blur-[60px] rounded-full pointer-events-none bg-red-500/10" />
 
-              <div className="flex flex-col items-center text-center mb-5">
-                <motion.div
-                  initial={{ scale: 0 }} animate={{ scale: 1 }}
-                  transition={{ type: "spring", stiffness: 300, delay: 0.1 }}
-                  className="w-14 h-14 rounded-full bg-red-500/10 flex items-center justify-center mb-4 border border-red-500/20"
-                >
-                  <AlertTriangle className="text-red-500" size={24} />
-                </motion.div>
-                <h3 className="text-xl font-serif text-white mb-1">Delete Record?</h3>
-                <p className="text-xs text-zinc-500 font-light leading-relaxed px-2 max-w-[260px]">
-                  This will permanently delete this record and recalculate your wallet balance.
-                </p>
-              </div>
+                <div className="relative z-10 flex flex-col items-center text-center px-6 pt-7">
+                  <div className="relative mb-4">
+                    <div className="absolute inset-0 rounded-2xl bg-red-500/30 blur-lg animate-pulse" />
+                    <motion.div
+                      initial={{ scale: 0, rotate: -6 }} animate={{ scale: 1, rotate: 3 }}
+                      transition={{ type: "spring", stiffness: 300, delay: 0.05 }}
+                      className="relative w-14 h-14 rounded-2xl bg-gradient-to-br from-red-500/25 to-red-500/5 border border-red-500/30 flex items-center justify-center"
+                    >
+                      <Trash2 className="text-red-400" size={22} />
+                    </motion.div>
+                  </div>
+                  <h3 className="text-lg font-serif text-white">Delete this record?</h3>
+                  <p className="text-[11px] text-zinc-500 font-light leading-relaxed max-w-[270px] mt-1 mb-5">
+                    Remove it from your history for good. This can't be undone.
+                  </p>
+                </div>
 
-              {(() => {
-                const tx = transactions.find((t: any) => t.id === deleteTxId);
-                if (!tx) return null;
-                return (
+                {tx && (
                   <motion.div
-                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.15 }}
-                    className="bg-zinc-900/50 border border-white/5 rounded-2xl p-4 mb-5 space-y-2"
+                    initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.12 }}
+                    className="relative z-10 mx-6 rounded-2xl border border-white/8 bg-gradient-to-b from-white/[0.04] to-white/[0.01] p-4 overflow-hidden"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-zinc-200 font-medium truncate pr-2">{tx.title}</span>
-                      <span className={cn("text-sm font-mono shrink-0", tx.type === 'income' ? "text-emerald-400" : "text-red-400")}>
-                        {tx.type === 'income' ? "+" : "-"} {formatRupiah(tx.amount)}
-                      </span>
+                    <div className="absolute -top-12 -left-12 w-32 h-32 rounded-full blur-[50px] pointer-events-none opacity-40 bg-red-500/20" />
+                    <div className="relative z-10 flex items-center gap-3">
+                      <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border", typeTint)}>
+                        <TypeIcon size={16} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-zinc-100 truncate">{tx.title}</div>
+                        <div className="mt-1.5 flex items-center gap-1.5 text-[9px] font-mono text-zinc-500 min-w-0">
+                          <Tag size={9} className="shrink-0" />
+                          <span className="truncate">{tx.category}</span>
+                          <span className="text-zinc-700 shrink-0">·</span>
+                          <Calendar size={9} className="shrink-0" />
+                          <span className="shrink-0">{new Date(tx.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}</span>
+                          <span className="text-zinc-700 shrink-0">·</span>
+                          <WalletIcon size={9} className="shrink-0" />
+                          <span className="truncate">{tx.wallet?.name || 'Wallet'}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
-                      <span>{tx.category}</span>
-                      <span className="text-zinc-700">|</span>
-                      <span>{new Date(tx.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}</span>
-                      <span className="text-zinc-700">|</span>
-                      <span>{tx.wallet?.name || 'Wallet'}</span>
+                    <div className="relative z-10 mt-3.5 pt-3 border-t border-white/5 flex items-center justify-between gap-2">
+                      <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-600 shrink-0">Amount</span>
+                      <span className={cn("text-lg font-serif font-bold truncate", amountColor)}>{sign} {formatRupiah(tx.amount)}</span>
                     </div>
                   </motion.div>
-                );
-              })()}
+                )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <button onClick={() => onDeleteCancel?.()} disabled={isDeleting}
-                  className="py-3.5 rounded-full text-xs font-bold uppercase tracking-widest text-zinc-400 bg-zinc-900 hover:bg-zinc-800 hover:text-white transition-all border border-white/5 disabled:opacity-50 active:scale-95">
-                  Cancel
-                </button>
-                <button onClick={() => onDeleteConfirm?.(deleteTxId)} disabled={isDeleting}
-                  className="py-3.5 rounded-full text-xs font-bold uppercase tracking-widest text-white bg-red-500 hover:bg-red-600 transition-all shadow-[0_0_15px_rgba(239,68,68,0.3)] disabled:opacity-50 flex items-center justify-center gap-2 active:scale-95">
-                  {isDeleting ? <Loader2 className="animate-spin" size={14} /> : "Yes, Delete"}
-                </button>
-              </div>
-            </motion.div>
-          </>
-        )}
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.18 }}
+                  className="relative z-10 mx-6 mt-3 flex items-start gap-2 rounded-xl bg-red-500/[0.06] border border-red-500/15 px-3 py-2.5"
+                >
+                  <AlertTriangle size={13} className="text-red-400 mt-0.5 shrink-0" />
+                  <p className="text-[10px] font-mono text-zinc-400 leading-relaxed">
+                    Your wallet balance will be recalculated right away.
+                  </p>
+                </motion.div>
+
+                <div className="relative z-10 grid grid-cols-2 gap-3 px-6 pt-5 pb-6">
+                  <motion.button
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.22 }}
+                    onClick={() => onDeleteCancel?.()} disabled={isDeleting}
+                    className="py-3.5 rounded-2xl text-xs font-bold uppercase tracking-widest text-zinc-400 bg-zinc-900/80 hover:bg-zinc-800 hover:text-white transition-all border border-white/5 disabled:opacity-50 active:scale-95"
+                  >
+                    Cancel
+                  </motion.button>
+                  <motion.button
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.26 }}
+                    onClick={() => onDeleteConfirm?.(deleteTxId)} disabled={isDeleting}
+                    className="py-3.5 rounded-2xl text-xs font-bold uppercase tracking-widest text-white bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 transition-all shadow-[0_0_18px_rgba(239,68,68,0.35)] disabled:opacity-50 flex items-center justify-center gap-2 active:scale-95"
+                  >
+                    {isDeleting ? <Loader2 className="animate-spin" size={14} /> : <><Trash2 size={13} /> Delete</>}
+                  </motion.button>
+                </div>
+              </motion.div>
+            </>
+          );
+        })()}
       </AnimatePresence>
 
       {/* --- MOBILE ACTION SHEET --- */}

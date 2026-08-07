@@ -6,12 +6,13 @@ import { useSession } from "next-auth/react";
 import { Sidebar } from "@/components/ui/sidebar";
 import { WalletModal } from "@/components/modals/wallet-modal";
 import { TransactionModal } from "@/components/modals/transaction-modal";
+import { useDataUpdated } from "@/components/quick-add-provider";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Wallet, Flame, Plus, Bell, Search, ArrowUpRight, ArrowDownRight,
-  Briefcase, Activity, X, Edit2, Trash2, Loader2, ArrowRightLeft, Calendar
+  Briefcase, Activity, X, Edit2, Trash2, Loader2, ArrowRightLeft, Calendar, Info
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getLocalDateKey } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { data: session } = useSession(); 
@@ -57,11 +58,11 @@ export default function DashboardPage() {
 
         const last7Days = Array.from({length: 7}, (_, i) => {
           const d = new Date(); d.setDate(d.getDate() - (6 - i)); 
-          return d.toISOString().split('T')[0];
+          return getLocalDateKey(d);
         });
 
         const dynamicChart = last7Days.map(dateStr => {
-          const dayTxs = txData.filter(t => t.date.startsWith(dateStr));
+          const dayTxs = txData.filter(t => t.date && getLocalDateKey(new Date(t.date)) === dateStr);
           const dayIn = dayTxs.filter(t => t.type === 'income').reduce((acc, curr) => acc + curr.amount, 0);
           const dayOut = dayTxs.filter(t => t.type === 'expense').reduce((acc, curr) => acc + curr.amount, 0);
           return { day: new Date(dateStr).toLocaleDateString('id-ID', { weekday: 'short' }), in: dayIn, out: dayOut };
@@ -83,6 +84,8 @@ export default function DashboardPage() {
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useDataUpdated(fetchData);
 
   // Cleanup any leftover overlays from page transitions
   useEffect(() => {
@@ -126,13 +129,25 @@ export default function DashboardPage() {
 
   const debtWallets = wallets.filter(w => ['Paylater', 'Kartu Kredit'].includes(w.type) && w.balance > 0);
   const maxChartValue = Math.max(...chartData.map(d => Math.max(d.in, d.out))) || 1;
+  const weekIn = chartData.reduce((s, d) => s + (Number(d.in) || 0), 0);
+  const weekOut = chartData.reduce((s, d) => s + (Number(d.out) || 0), 0);
+  const chartRangeLabel = (() => {
+    const end = new Date();
+    const start = new Date(); start.setDate(end.getDate() - 6);
+    const fmt = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    const endFull = end.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    return `${fmt(start)} – ${endFull}`;
+  })();
 
   const healthScore = useMemo(() => {
+    if (transactions.length === 0) {
+      return { score: null as number | null, label: 'No Data', color: 'text-zinc-500', bg: 'bg-zinc-500/10 border-zinc-500/30', savingsRate: '—', ieRatio: '—', debtRatio: '—', runway: '—' };
+    }
     const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
     const ieRatio = totalExpense > 0 ? totalIncome / totalExpense : 99;
     const debtRatio = totalAssetOnly > 0 ? totalDebtOnly / totalAssetOnly : 0;
     const txDays = new Set<string>();
-    transactions.forEach((tx: any) => { if (tx.date) txDays.add(tx.date.split('T')[0]); });
+    transactions.forEach((tx: any) => { if (tx.date) txDays.add(getLocalDateKey(new Date(tx.date))); });
     const daysCount = Math.max(txDays.size, 1);
     const avgDailyExp = totalExpense / daysCount;
     const runway = avgDailyExp > 0 ? Math.floor((totalAssetOnly - totalDebtOnly) / avgDailyExp) : 999;
@@ -156,31 +171,35 @@ export default function DashboardPage() {
     const daySpend: Record<string, number[]> = { Sun: [], Mon: [], Tue: [], Wed: [], Thu: [], Fri: [], Sat: [] };
     const catMap: Record<string, number> = {};
     const dates = new Set<string>();
+    let hasExpense = false;
     transactions.forEach((tx: any) => {
       const amt = Number(tx.amount) || 0;
       if (tx.type === 'expense') {
+        hasExpense = true;
         const d = new Date(tx.date);
         daySpend[d.toLocaleDateString('en-US', { weekday: 'short' })]?.push(amt);
         catMap[tx.category] = (catMap[tx.category] || 0) + amt;
         if (amt > highestAmt) highestAmt = amt;
       }
-      if (tx.date) dates.add(tx.date.split('T')[0]);
+      if (tx.date) dates.add(getLocalDateKey(new Date(tx.date)));
     });
     const sortedDates = [...dates].sort();
-    let cur = 1, maxStr = 1;
+    let cur = 1, maxStr = sortedDates.length > 0 ? 1 : 0;
     for (let i = 1; i < sortedDates.length; i++) {
       const diff = (new Date(sortedDates[i]).getTime() - new Date(sortedDates[i-1]).getTime()) / 86400000;
       if (diff === 1) { cur++; maxStr = Math.max(maxStr, cur); }
       else cur = 1;
     }
-    const bestDay = Object.entries(daySpend).map(([day, vals]) => ({ day, avg: vals.reduce((a, b) => a + b, 0) / Math.max(vals.length, 1) })).sort((a, b) => a.avg - b.avg)[0];
+    const bestDay = hasExpense
+      ? Object.entries(daySpend).filter(([, vals]) => vals.length > 0).map(([day, vals]) => ({ day, avg: vals.reduce((a, b) => a + b, 0) / vals.length })).sort((a, b) => a.avg - b.avg)[0]
+      : undefined;
     const topCat = Object.entries(catMap).sort((a, b) => b[1] - a[1])[0];
     const daysCount = Math.max(dates.size, 1);
     const avgDaily = totalExpense / daysCount;
     return {
       bestDay: bestDay?.day || '-', avgDaily,
       topCat: topCat?.[0] || '-', topCatPct: totalExpense > 0 && topCat ? Math.round((topCat[1] / totalExpense) * 100) : 0,
-      highestAmt, maxStreak: Math.max(maxStr, 1)
+      highestAmt, maxStreak: maxStr
     };
   }, [transactions, totalExpense]);
 
@@ -193,7 +212,7 @@ export default function DashboardPage() {
     const spendMap: Record<string, number> = {};
     transactions.forEach((tx: any) => {
       if (tx.type === 'expense' && tx.date) {
-        const key = tx.date.split('T')[0];
+        const key = getLocalDateKey(new Date(tx.date));
         spendMap[key] = (spendMap[key] || 0) + (Number(tx.amount) || 0);
       }
     });
@@ -202,7 +221,7 @@ export default function DashboardPage() {
     let maxAmt = 0;
     for (let i = 0; i < 35; i++) {
       const d = new Date(start); d.setDate(d.getDate() + i);
-      const key = d.toISOString().split('T')[0];
+      const key = getLocalDateKey(d);
       const amt = spendMap[key] || 0;
       if (amt > maxAmt) maxAmt = amt;
       days.push({ date: key, day: d.getDate(), amount: amt, intensity: 0 });
@@ -335,39 +354,68 @@ export default function DashboardPage() {
 
             <div className="p-7 rounded-3xl bg-gradient-to-br from-[#0a0a0a] to-black border border-white/5 relative overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
               <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/[0.03] blur-[80px] pointer-events-none rounded-full" />
-              <div className="flex items-center justify-between mb-6 relative z-10">
+              <div className="flex items-center justify-between mb-1 relative z-10">
                 <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500">Health Score</span>
                 <Activity size={14} className="text-zinc-600" />
               </div>
+              <p className="text-[10px] font-mono text-zinc-600 mb-5 relative z-10">Skor kesehatan keuangan lo &middot; 0&ndash;100</p>
+
               <div className="flex items-center gap-5 relative z-10">
                 <div className="relative w-20 h-20 shrink-0">
                   <svg className="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
                     <circle cx="18" cy="18" r="15.5" fill="none" stroke="white" strokeOpacity="0.05" strokeWidth="3" />
                     <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeOpacity="0.8" strokeWidth="3"
-                      strokeDasharray={`${(healthScore.score / 100) * 97.4} ${(1 - healthScore.score / 100) * 97.4}`}
+                      strokeDasharray={`${((healthScore.score ?? 0) / 100) * 97.4} ${(1 - (healthScore.score ?? 0) / 100) * 97.4}`}
                       strokeLinecap="round" className={healthScore.color} />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <span className={`text-lg font-serif font-bold ${healthScore.color}`}>{healthScore.score}</span>
+                    <span className={`text-lg font-serif font-bold ${healthScore.color}`}>{healthScore.score ?? "—"}</span>
                   </div>
                 </div>
                 <div className="flex flex-col gap-2 min-w-0">
                   <span className={`text-[10px] font-mono font-bold px-2 py-1 rounded-md border w-fit ${healthScore.bg}`}>{healthScore.label}</span>
-                  <span className="text-[10px] font-mono text-zinc-500 leading-relaxed">{healthScore.savingsRate}% savings &middot; {healthScore.ieRatio}x ratio</span>
+                  {healthScore.score === null ? (
+                    <span className="text-[10px] font-mono text-zinc-500 leading-relaxed">Belum ada data. Catat transaksi dulu biar skor lo keluar.</span>
+                  ) : (
+                    <span className={cn("text-[10px] md:text-[11px] font-mono leading-relaxed", 
+                      healthScore.score >= 80 ? "text-emerald-400" :
+                      healthScore.score >= 60 ? "text-sky-400" :
+                      healthScore.score >= 40 ? "text-amber-400" : "text-red-400")}>
+                      {healthScore.score >= 80
+                        ? "Keuangan lo sehat! Tabungan, pengeluaran, dan utang terkontrol."
+                        : healthScore.score >= 60
+                          ? "Cukup sehat. Naikin tabungan atau kurangi utang biar makin ideal."
+                          : healthScore.score >= 40
+                            ? "Perlu perhatian. Utang & pengeluaran mulai membebani pemasukan."
+                            : "Perlu perbaikan serius. Prioritas: nutup utang & bangun dana darurat."}
+                    </span>
+                  )}
                 </div>
               </div>
+
               <div className="w-full h-px bg-white/5 my-5 relative z-10" />
-              <div className="grid grid-cols-3 gap-2 relative z-10">
+              <div className="grid grid-cols-2 gap-2 relative z-10">
                 {[
-                  { label: 'Runway', value: healthScore.runway },
-                  { label: 'Debt', value: `${healthScore.debtRatio}%` },
-                  { label: 'I/E', value: `${healthScore.ieRatio}x` },
+                  { label: 'Tabungan', value: healthScore.savingsRate === '—' ? '—' : `${healthScore.savingsRate}%`, hint: 'dari pemasukan' },
+                  { label: 'Dana Darurat', value: healthScore.runway === '—' ? '—' : healthScore.runway === '∞' ? 'Lama' : `${healthScore.runway.replace('d', '')} hari`, hint: 'bisa bertahan' },
+                  { label: 'Beban Utang', value: healthScore.debtRatio === '—' ? '—' : `${healthScore.debtRatio}%`, hint: 'dari total aset' },
+                  { label: 'Pemasukan', value: healthScore.ieRatio === '—' ? '—' : `${healthScore.ieRatio}x`, hint: 'vs pengeluaran' },
                 ].map((item, i) => (
-                  <div key={i} className="flex flex-col items-center gap-1">
-                    <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">{item.label}</span>
-                    <span className="text-xs font-mono text-zinc-300 font-bold">{item.value}</span>
+                  <div key={i} className="rounded-xl bg-white/[0.03] border border-white/5 px-2.5 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest truncate">{item.label}</span>
+                      <span className="text-[11px] font-mono font-bold text-zinc-200 shrink-0">{item.value}</span>
+                    </div>
+                    <span className="text-[8px] font-mono text-zinc-600 block truncate">{item.hint}</span>
                   </div>
                 ))}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-white/5 relative z-10 flex items-start gap-2">
+                <Info size={11} className="text-zinc-500 mt-0.5 shrink-0" />
+                <p className="text-[9px] font-mono text-zinc-500 leading-relaxed">
+                  Skor dihitung dari 4 kebiasaan lo: tabungan, dana darurat, utang, dan pemasukan vs pengeluaran.
+                </p>
               </div>
             </div>
           </div>
@@ -377,7 +425,7 @@ export default function DashboardPage() {
               { icon: Activity, label: 'Best Day', value: quickStats.bestDay },
               { icon: ArrowDownRight, label: 'Avg Daily', value: formatRupiah(Math.round(quickStats.avgDaily)) },
               { icon: ArrowUpRight, label: 'Top Spend', value: `${quickStats.topCat} (${quickStats.topCatPct}%)` },
-              { icon: Flame, label: 'Record Streak', value: `${quickStats.maxStreak}d` },
+              { icon: Flame, label: 'Record Streak', value: quickStats.maxStreak > 0 ? `${quickStats.maxStreak}d` : '—' },
               { icon: ArrowUpRight, label: 'Biggest Tx', value: quickStats.highestAmt > 0 ? formatRupiah(quickStats.highestAmt) : '-' },
             ];
             return (
@@ -522,23 +570,27 @@ export default function DashboardPage() {
                       <span className="text-emerald-400 block">In: {formatRupiah(d.in)}</span>
                       <span className="text-red-400 block">Out: {formatRupiah(d.out)}</span>
                     </div>
-                    <div className="w-full bg-red-500/20 rounded-sm transition-all group-hover:bg-red-500/70" style={{ height: `${(d.out / maxChartValue) * 100}%`, minHeight: d.out > 0 ? '3px' : '1px' }} />
-                    <div className="w-full bg-emerald-500/20 rounded-sm transition-all group-hover:bg-emerald-500/70" style={{ height: `${(d.in / maxChartValue) * 100}%`, minHeight: d.in > 0 ? '3px' : '1px' }} />
+                    <div className="w-full bg-red-500/20 rounded-sm transition-all group-hover:bg-red-500/70" style={{ height: `${(d.out / maxChartValue) * 100}%` }} />
+                    <div className="w-full bg-emerald-500/20 rounded-sm transition-all group-hover:bg-emerald-500/70" style={{ height: `${(d.in / maxChartValue) * 100}%` }} />
                   </div>
                 ))}
+              </div>
+              <div className="flex items-center justify-center gap-1.5 pb-2">
+                <Calendar size={9} className="text-zinc-600 shrink-0" />
+                <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-500">{chartRangeLabel}</span>
               </div>
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-2.5">
                   <div className="w-1.5 h-1.5 rounded-full bg-red-400/60" />
                   <div className="flex flex-col">
                     <span className="text-[9px] text-zinc-600 uppercase tracking-[0.2em]">Out</span>
-                    <span className="text-xs text-zinc-300 font-mono">{formatRupiah(totalExpense)}</span>
+                    <span className="text-xs text-zinc-300 font-mono">{formatRupiah(weekOut)}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="flex flex-col text-right">
                     <span className="text-[9px] text-zinc-600 uppercase tracking-[0.2em]">In</span>
-                    <span className="text-xs text-zinc-300 font-mono">{formatRupiah(totalIncome)}</span>
+                    <span className="text-xs text-zinc-300 font-mono">{formatRupiah(weekIn)}</span>
                   </div>
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-400/60" />
                 </div>
@@ -559,7 +611,7 @@ export default function DashboardPage() {
                   <div className="flex-1 h-px bg-white/5" />
                 </div>
                 <div className="p-5 rounded-3xl bg-[#0a0a0a]/80 border border-white/5 overflow-x-auto">
-                  {calendarData.weeks.length === 0 ? (
+                  {!transactions.some((t: any) => t.type === 'expense') ? (
                     <div className="py-10 text-center text-[10px] font-mono text-zinc-600 uppercase tracking-widest">No Data</div>
                   ) : (
                     <div className="flex flex-col gap-1">

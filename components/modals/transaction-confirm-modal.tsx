@@ -300,7 +300,7 @@ export function TransactionConfirmModal({
             </div>
 
             {/* Actions */}
-            <div className="relative z-10 flex items-center gap-2 px-6 py-4 border-t border-white/[0.04] bg-[#07070a]/90 backdrop-blur-xl">
+            <div className="relative z-10 flex items-center gap-2 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-white/[0.04] bg-[#07070a]/90 backdrop-blur-xl">
               <button onClick={onClose}
                 className="flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500 bg-white/[0.03] border border-white/[0.06] hover:text-white hover:bg-white/[0.06] active:scale-[0.98] transition-all"
               >

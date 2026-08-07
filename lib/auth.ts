@@ -22,12 +22,12 @@ export const authOptions: NextAuthOptions = {
     CredentialsProvider({
       name: "Credentials",
       credentials: {
-        email: { label: "Email atau Username", type: "text" },
+        email: { label: "Email or Username", type: "text" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
-          throw new Error("Email/username dan password harus diisi.");
+          throw new Error("Email/username and password are required.");
         }
 
         const identifier = credentials.email.trim().toLowerCase();
@@ -40,17 +40,17 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (!user || !user.password) {
-          throw new Error("Akun tidak ditemukan. Silakan daftar terlebih dahulu.");
+          throw new Error("Account not found. Please sign up first.");
         }
 
         if (!user.emailVerified) {
-          throw new Error("Akun belum aktif. Silakan daftar ulang untuk mendapatkan kode verifikasi baru.");
+          throw new Error("Account not verified yet. Please sign up again to get a new verification code.");
         }
 
         const isPasswordValid = await bcrypt.compare(credentials.password, user.password);
 
         if (!isPasswordValid) {
-          throw new Error("Password salah. Silakan coba lagi.");
+          throw new Error("Incorrect password. Please try again.");
         }
 
         return user;

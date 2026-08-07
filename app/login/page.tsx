@@ -30,12 +30,30 @@ function PasswordStrength({ password }: { password: string }) {
   if (score === 0) return null;
 
   return (
-    <div className="flex items-center gap-3 mt-2">
+    <div className="flex items-center gap-2 mt-1.5">
       <div className="flex-1 h-1 bg-zinc-800 rounded-full overflow-hidden">
         <div className={cn("h-full rounded-full transition-all duration-300", level.color, level.width)} />
       </div>
       <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{level.label}</span>
     </div>
+  );
+}
+
+function FormMessage({ message }: { message: { text: string; type: "error" | "success" } | null }) {
+  if (!message) return null;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={cn(
+        "px-3 py-2.5 rounded-md text-xs font-mono leading-relaxed border",
+        message.type === "error"
+          ? "bg-red-500/10 border-red-500/20 text-red-400"
+          : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+      )}
+    >
+      {message.text}
+    </motion.div>
   );
 }
 
@@ -353,7 +371,7 @@ function LoginContent() {
       </div>
 
       {/* RIGHT SIDE */}
-      <div className="relative w-full lg:w-1/2 flex items-center justify-center p-6 md:p-12 h-screen overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      <div className="relative w-full lg:w-1/2 h-screen overflow-y-auto flex items-[safe_center] justify-center p-6 md:p-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <Link
           href="/landing"
           className="absolute top-6 left-6 flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-zinc-500 hover:text-white transition-colors lg:hidden z-50"
@@ -361,20 +379,7 @@ function LoginContent() {
           <ArrowLeft size={14} /> Back
         </Link>
 
-        <div className="w-full max-w-sm py-10 relative">
-          {message && (
-            <div
-              className={cn(
-                "p-3 mb-4 rounded-md text-xs font-mono border",
-                message.type === "error"
-                  ? "bg-red-500/10 border-red-500/20 text-red-400"
-                  : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-              )}
-            >
-              {message.text}
-            </div>
-          )}
-
+        <div className="w-full max-w-sm py-4 relative">
           <AnimatePresence mode="wait">
             {showOtp ? (
               <motion.div
@@ -409,6 +414,7 @@ function LoginContent() {
                       className="w-full bg-transparent text-sm text-white tracking-widest placeholder:text-zinc-600 outline-none focus:ring-0 placeholder:tracking-normal"
                     />
                   </div>
+                  <FormMessage message={message} />
                   <button
                     type="submit"
                     disabled={isLoading || formData.otp.length < 6}
@@ -491,6 +497,7 @@ function LoginContent() {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
+                  <FormMessage message={message} />
                   <button
                     type="submit"
                     disabled={isLoading}
@@ -549,17 +556,17 @@ function LoginContent() {
                 exit="exit"
                 className="w-full"
               >
-                <div className="mb-8 text-center lg:text-left">
-                  <h1 className="text-3xl font-serif tracking-tight text-white mb-3">
+                <div className="mb-5 text-center lg:text-left">
+                  <h1 className="text-2xl font-serif tracking-tight text-white mb-2">
                     Start your journey.
                   </h1>
                   <p className="text-sm text-zinc-500 font-light">
                     Fill in your details to create your account.
                   </p>
                 </div>
-                <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4 mb-8">
+                <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-2.5 mb-5">
                   <div>
-                    <div className="flex items-center gap-3 border-b border-zinc-800 py-3 h-14 transition-colors focus-within:border-zinc-600">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 py-2.5 h-11 transition-colors focus-within:border-zinc-600">
                       <User size={16} className="text-zinc-500 shrink-0" />
                       <input
                         type="text"
@@ -579,7 +586,7 @@ function LoginContent() {
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-3 border-b border-zinc-800 py-3 h-14 transition-colors focus-within:border-zinc-600">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 py-2.5 h-11 transition-colors focus-within:border-zinc-600">
                       <AtSign size={16} className="text-zinc-500 shrink-0" />
                       <input
                         type="text"
@@ -599,7 +606,7 @@ function LoginContent() {
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-3 border-b border-zinc-800 py-3 h-14 transition-colors focus-within:border-zinc-600">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 py-2.5 h-11 transition-colors focus-within:border-zinc-600">
                       <Mail size={16} className="text-zinc-500 shrink-0" />
                       <input
                         type="email"
@@ -619,7 +626,7 @@ function LoginContent() {
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-3 border-b border-zinc-800 py-3 h-14 transition-colors focus-within:border-zinc-600">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 py-2.5 h-11 transition-colors focus-within:border-zinc-600">
                       <Lock size={16} className="text-zinc-500 shrink-0" />
                       <input
                         type={showPassword ? "text" : "password"}
@@ -650,7 +657,7 @@ function LoginContent() {
                   </div>
 
                   <div>
-                    <div className="flex items-center gap-3 border-b border-zinc-800 py-3 h-14 transition-colors focus-within:border-zinc-600">
+                    <div className="flex items-center gap-3 border-b border-zinc-800 py-2.5 h-11 transition-colors focus-within:border-zinc-600">
                       <Lock size={16} className="text-zinc-500 shrink-0" />
                       <input
                         type={showConfirmPassword ? "text" : "password"}
@@ -679,16 +686,17 @@ function LoginContent() {
                     )}
                   </div>
 
+                  <FormMessage message={message} />
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full flex items-center justify-center py-4 rounded-full bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all shadow-[0_0_20px_rgba(255,255,255,0.1)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full flex items-center justify-center py-3.5 rounded-full bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all shadow-[0_0_20px_rgba(255,255,255,0.1)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isLoading ? <Loader2 size={16} className="animate-spin" /> : "Create Account"}
                   </button>
                 </form>
 
-                <div className="flex items-center gap-4 mb-6">
+                <div className="flex items-center gap-4 mb-5">
                   <div className="flex-1 h-px bg-zinc-800" />
                   <span className="text-[10px] font-mono uppercase text-zinc-600">Or</span>
                   <div className="flex-1 h-px bg-zinc-800" />
@@ -696,7 +704,7 @@ function LoginContent() {
                 <button
                   onClick={handleGoogleLogin}
                   disabled={isGoogleLoading || isLoading}
-                  className="w-full flex items-center justify-center gap-3 py-3.5 rounded-full border border-zinc-800 bg-transparent text-xs font-medium text-zinc-300 hover:bg-zinc-900 transition-all mb-10 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full flex items-center justify-center gap-3 py-3.5 rounded-full border border-zinc-800 bg-transparent text-xs font-medium text-zinc-300 hover:bg-zinc-900 transition-all mb-5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isGoogleLoading ? (
                     <Loader2 size={16} className="animate-spin text-zinc-500" />

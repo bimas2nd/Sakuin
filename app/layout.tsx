@@ -1,6 +1,7 @@
 import { Inter } from 'next/font/google';
 import './globals.css';
 import AuthProvider from "@/components/AuthProvider"; // <-- 1. IMPORT PROVIDER-NYA DI SINI
+import { QuickAddProvider } from "@/components/quick-add-provider";
 
 // Memuat font Inter
 const inter = Inter({ subsets: ['latin'] });
@@ -20,7 +21,9 @@ export default function RootLayout({
       <body className={`${inter.className} bg-black text-white antialiased`}>
         {/* 2. BUNGKUS CHILDREN PAKAI AUTHPROVIDER */}
         <AuthProvider>
-          {children}
+          <QuickAddProvider>
+            {children}
+          </QuickAddProvider>
         </AuthProvider>
       </body>
     </html>

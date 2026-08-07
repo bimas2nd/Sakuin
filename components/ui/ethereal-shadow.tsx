@@ -18,6 +18,7 @@ interface ShadowOverlayProps {
     color?: string;
     animation?: AnimationConfig;
     noise?: NoiseConfig;
+    animated?: boolean; // false = render statis (tanpa animasi hue-rotate) biar hemat performa
     style?: CSSProperties;
     className?: string;
     children?: ReactNode; // Ditambahkan agar bisa memasukkan konten Sakuin
@@ -48,6 +49,7 @@ export default function EtherealSplash({ // Diganti jadi default export
     color = 'rgba(255, 255, 255, 0.1)', // Diubah defaultnya untuk dark mode
     animation,
     noise,
+    animated = true,
     style,
     className,
     children
@@ -67,6 +69,10 @@ export default function EtherealSplash({ // Diganti jadi default export
                 hueRotateAnimation.current.stop();
             }
             hueRotateMotionValue.set(0);
+            if (!animated) {
+                feColorMatrixRef.current.setAttribute("values", "180");
+                return;
+            }
             hueRotateAnimation.current = animate(hueRotateMotionValue, 360, {
                 duration: animationDuration / 25,
                 repeat: Infinity,
@@ -87,7 +93,7 @@ export default function EtherealSplash({ // Diganti jadi default export
                 }
             };
         }
-    }, [animationEnabled, animationDuration, hueRotateMotionValue]);
+    }, [animationEnabled, animated, animationDuration, hueRotateMotionValue]);
 
     return (
         <div
