@@ -7,21 +7,17 @@ import { getLocalDateKey } from "@/lib/utils";
 export const dynamic = 'force-dynamic'; 
 
 export async function GET(req: Request) {
-  console.log("API: /api/transactions GET request received");
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
-      console.log("API: /api/transactions - Unauthorized, no session");
       return NextResponse.json({ message: "Woy login dulu!" }, { status: 401 });
     }
-    console.log("API: /api/transactions - Session found for user:", session.user.id);
 
     const transactions = await prisma.transaction.findMany({
       where: { userId: session.user.id },
       orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], 
       include: { wallet: true } 
     });
-    console.log("API: /api/transactions - Fetched", transactions.length, "transactions.");
 
     return NextResponse.json(transactions, { status: 200 });
   } catch (error) {

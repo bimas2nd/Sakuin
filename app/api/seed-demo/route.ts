@@ -42,6 +42,10 @@ function pick<T>(arr: T[]): T {
 
 export async function GET() {
   try {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ message: "Not found" }, { status: 404 });
+    }
+
     // 1. UPSERT USER "USER BIASA" (alur register + verifikasi normal)
     let user = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
     if (!user) {

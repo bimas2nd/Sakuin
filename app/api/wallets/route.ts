@@ -9,23 +9,19 @@ export const dynamic = 'force-dynamic';
 // 1. NGAMBIL DATA DOMPET (GET)
 // ==========================================
 export async function GET(req: Request) {
-  console.log("API: /api/wallets GET request received");
   try {
     const session = await getServerSession(authOptions);
     
     // Cek user udah login apa belum
     if (!session?.user?.id) {
-      console.log("API: /api/wallets - Unauthorized, no session");
       return NextResponse.json({ message: "Wajib login dulu bos!" }, { status: 401 });
     }
-    console.log("API: /api/wallets - Session found for user:", session.user.id);
 
     // Cari semua dompet punya user yang lagi login
     const wallets = await prisma.wallet.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: 'desc' } // Urutin dari yang paling baru ditambahin
     });
-    console.log("API: /api/wallets - Fetched", wallets.length, "wallets.");
 
     return NextResponse.json(wallets, { status: 200 });
   } catch (error) {

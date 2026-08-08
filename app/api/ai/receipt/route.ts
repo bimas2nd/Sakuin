@@ -164,7 +164,8 @@ Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"item
     } catch (cloudErr: any) {
       const cloudCode = cloudErr?.error?.code || cloudErr?.code || "";
       const cloudMsg = cloudErr?.message || "";
-      if (cloudCode === "model_not_found" || cloudCode === "model_decommissioned" || cloudMsg.includes("model_not_found") || cloudMsg.includes("model_decommissioned")) {
+      const modelMissing = cloudCode === "model_not_found" || cloudCode === "model_decommissioned" || cloudMsg.includes("model_not_found") || cloudMsg.includes("model_decommissioned");
+      if (modelMissing && AI_IS_LOCAL) {
         visionResponse = await ollamaLocal.chat.completions.create({
           model: LOCAL_VISION_MODEL,
           temperature: 0,

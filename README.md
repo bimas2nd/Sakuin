@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sakuin — Financial Intelligence
 
-## Getting Started
+Aplikasi pencatat keuangan pribadi: dompet, transaksi, laporan, kategori, dan fitur AI (chat asisten + scan struk).
 
-First, run the development server:
+## Tech Stack
+
+- **Next.js 15 (App Router)** + TypeScript
+- **Prisma** + **Supabase Postgres**
+- **NextAuth v4** (Credentials + Google OAuth, JWT session)
+- **Supabase Storage** untuk avatar & upload struk
+- **OpenAI SDK** (provider: OpenAI / Groq / Custom / Ollama)
+
+## Setup Lokal
+
+1. Salin `.env` (sudah tersedia) lalu jalankan:
 
 ```bash
+npm install
+npx prisma generate
+npx prisma db push
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. Buka [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> Route demo data (`/api/seed` & `/api/seed-demo`) otomatis mati (404) di production.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy ke Vercel
 
-## Learn More
+1. **Push repo** ke GitHub, lalu import ke Vercel.
+2. **Set Environment Variables** di Vercel (Project → Settings → Environment Variables):
 
-To learn more about Next.js, take a look at the following resources:
+   **Wajib:**
+   - `DATABASE_URL` — Supabase Postgres connection string
+   - `NEXTAUTH_SECRET` — generate baru: `openssl rand -base64 32`
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` — jangan pernah ekspos ke client
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   **Auth (Google OAuth):**
+   - `GOOGLE_CLIENT_ID`
+   - `GOOGLE_CLIENT_SECRET`
+   - Di [Google Cloud Console](https://console.cloud.google.com) → Credentials → OAuth Client: tambah **Authorized redirect URI**:
+     `https://<domain-kamu>/api/auth/callback/google`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+   **Email (verifikasi OTP):**
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`
 
-## Deploy on Vercel
+   **AI (opsional):**
+   - `AI_PROVIDER` (`openai` | `groq` | `custom` | `ollama`)
+   - `AI_API_KEY` (key provider AI yang dipilih)
+   - `AI_CHAT_MODEL`, `AI_VISION_MODEL`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   > **Jangan set `NEXTAUTH_URL`** — next-auth auto-derive dari domain. Kalau perlu eksplisit, isi `https://<domain-kamu>` (bukan localhost).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+3. **Database:** pastikan schema sudah tersinkron. Jalankan sekali dari lokal:
+   ```bash
+   npx prisma generate
+   npx prisma db push
+   ```
+
+4. **Supabase Storage:** pastikan bucket ada (route API auto-create `receipts` & `avatars` saat upload pertama).
+
+5. Deploy. (Next.js 16 tidak menjalankan ESLint saat build, jadi warning lint tidak membuat build gagal.)

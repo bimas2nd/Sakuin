@@ -7,6 +7,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json({ message: "Not found" }, { status: 404 });
+    }
+
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json({ message: "Wajib login dulu bos!" }, { status: 401 });
