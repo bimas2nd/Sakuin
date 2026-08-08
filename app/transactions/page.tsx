@@ -14,6 +14,7 @@ import {
   ChevronDown, X, Loader2, Pencil, Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getLocalDateKey, getLocalMonthKey, getLocalWeekKey } from "@/lib/utils";
 
 type TimeFilter = 'Daily' | 'Weekly' | 'Monthly' | 'All';
 const FILTERS: TimeFilter[] = ['Daily', 'Weekly', 'Monthly', 'All'];
@@ -24,15 +25,6 @@ const TYPE_TABS = [
   { id: 'expense', label: 'Expense', icon: <ArrowUpRight size={12} /> },
   { id: 'transfer', label: 'Transfer', icon: <ArrowRightLeft size={12} /> }
 ] as const;
-
-const getWeekNumber = (d: Date) => {
-  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dayNum = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil((((date.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
-  return `${date.getUTCFullYear()}-W${weekNo.toString().padStart(2, '0')}`;
-};
 
 export default function TransactionsPage() {
   const { data: session } = useSession();
@@ -48,9 +40,9 @@ export default function TransactionsPage() {
   
   const [activeFilter, setActiveFilter] = useState<TimeFilter>('Daily');
   const today = new Date();
-  const [selectedDate, setSelectedDate] = useState<string>(today.toISOString().split('T')[0]);
-  const [selectedWeek, setSelectedWeek] = useState<string>(getWeekNumber(today));
-  const [selectedMonth, setSelectedMonth] = useState<string>(today.toISOString().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState<string>(getLocalDateKey(today));
+  const [selectedWeek, setSelectedWeek] = useState<string>(getLocalWeekKey(today));
+  const [selectedMonth, setSelectedMonth] = useState<string>(getLocalMonthKey(today));
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isWalletModalOpen, setIsWalletModalOpen] = useState(false);
@@ -93,18 +85,12 @@ export default function TransactionsPage() {
       }
 
       const txDateObj = new Date(tx.date);
-      const txDateStr = txDateObj.toISOString().split('T')[0];
+      const txDateStr = getLocalDateKey(txDateObj);
 
       if (activeFilter === 'Daily') return txDateStr === selectedDate;
       if (activeFilter === 'Weekly') {
         if (!selectedWeek) return true;
-        const [y, w] = selectedWeek.split('-W');
-        const d = new Date(txDateObj);
-        d.setHours(0, 0, 0, 0);
-        d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-        const week1 = new Date(d.getFullYear(), 0, 4);
-        const txWeekNum = 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
-        return d.getFullYear() === parseInt(y) && txWeekNum === parseInt(w);
+        return getLocalWeekKey(txDateObj) === selectedWeek;
       }
       if (activeFilter === 'Monthly') return txDateStr.startsWith(selectedMonth);
       return true;
@@ -280,11 +266,14 @@ export default function TransactionsPage() {
                     exit={{ opacity: 0, scale: 0.98 }}
                     transition={{ duration: 0.2 }}
                     key={tx.id} 
-                    onClick={() => setSelectedTx(tx)}
-                    className="flex items-center justify-between py-3 px-3 md:px-4 bg-[#0a0a0a] border border-white/5 rounded-[1rem] hover:border-zinc-700 active:bg-white/5 active:border-white/10 transition-all group overflow-hidden cursor-pointer"
+                    onClick={() => { if (window.innerWidth >= 768) { handleEdit(tx); } else { setSelectedTx(tx); } }}
+                    className="relative flex items-center justify-between py-3 px-3 md:px-4 bg-[#0a0a0a] border border-white/5 rounded-[1rem] hover:border-zinc-600 hover:bg-white/[0.03] active:bg-white/5 active:border-white/10 transition-all duration-300 group overflow-hidden cursor-pointer md:hover:-translate-y-0.5 md:hover:shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className={cn("w-9 h-9 md:w-10 md:h-10 rounded-lg flex items-center justify-center shrink-0 border", tx.type === 'income' ? "bg-emerald-500/5 text-emerald-400 border-emerald-500/10" : tx.type === 'transfer' ? "bg-blue-500/5 text-blue-400 border-blue-500/10" : "bg-red-500/5 text-red-400 border-red-500/10")}>
+                    <div aria-hidden className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none">
+                      <div className={cn("absolute -top-12 -right-12 w-40 h-40 rounded-full blur-[70px]", tx.type === 'income' ? "bg-emerald-500/10" : tx.type === 'transfer' ? "bg-blue-500/10" : "bg-red-500/10")} />
+                    </div>
+                    <div className="relative z-[1] flex items-center gap-3 min-w-0 flex-1">
+                      <div className={cn("w-9 h-9 md:w-10 md:h-10 rounded-lg flex items-center justify-center shrink-0 border transition-all duration-300 group-hover:scale-110 group-hover:border-white/20", tx.type === 'income' ? "bg-emerald-500/5 text-emerald-400 border-emerald-500/10 group-hover:bg-emerald-500/10" : tx.type === 'transfer' ? "bg-blue-500/5 text-blue-400 border-blue-500/10 group-hover:bg-blue-500/10" : "bg-red-500/5 text-red-400 border-red-500/10 group-hover:bg-red-500/10")}>
                         {tx.type === 'income' ? <Briefcase size={16} /> : tx.type === 'transfer' ? <ArrowRightLeft size={16} /> : <Activity size={16} />}
                       </div>
                       
@@ -298,7 +287,7 @@ export default function TransactionsPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0 ml-2">
+                    <div className="relative z-[1] flex items-center gap-3 shrink-0 ml-2">
                       <span className={cn("text-sm font-mono font-bold tracking-tight shrink-0", tx.type === 'income' ? "text-emerald-400" : tx.type === 'transfer' ? "text-blue-400" : "text-zinc-300")}>
                         {tx.type === 'income' ? "+" : tx.type === 'transfer' ? "" : "-"} {formatRupiah(tx.amount)}
                       </span>

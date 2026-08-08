@@ -10,7 +10,7 @@ import {
   Calendar as CalIcon, Wallet, Crosshair, Radar, Fingerprint,
   Banknote, TrendingUp, AlertTriangle, Lightbulb, MousePointer2, Sparkles
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getLocalDateKey, getLocalMonthKey, getLocalWeekKey } from "@/lib/utils";
 import { motion } from "framer-motion";
 
 type TimeFilter = 'Daily' | 'Weekly' | 'Monthly' | 'All';
@@ -18,26 +18,12 @@ const FILTERS: TimeFilter[] = ['Daily', 'Weekly', 'Monthly', 'All'];
 
 type ChartBucket = 'day' | 'week' | 'month';
 
-const getCurrentWeek = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-  const week1 = new Date(d.getFullYear(), 0, 4);
-  const weekNum = 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
-  return `${d.getFullYear()}-W${weekNum.toString().padStart(2, '0')}`;
-};
+const getCurrentWeek = () => getLocalWeekKey();
 
 const getBucketKey = (d: Date, bucket: ChartBucket) => {
-  if (bucket === 'month') return d.toISOString().slice(0, 7);
-  if (bucket === 'week') {
-    const c = new Date(d);
-    c.setHours(0, 0, 0, 0);
-    c.setDate(c.getDate() + 3 - (c.getDay() + 6) % 7);
-    const week1 = new Date(c.getFullYear(), 0, 4);
-    const weekNum = 1 + Math.round(((c.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
-    return `${c.getFullYear()}-W${String(weekNum).padStart(2, '0')}`;
-  }
-  return d.toISOString().split('T')[0];
+  if (bucket === 'month') return getLocalMonthKey(d);
+  if (bucket === 'week') return getLocalWeekKey(d);
+  return getLocalDateKey(d);
 };
 
 const getBucketStart = (d: Date, bucket: ChartBucket) => {
@@ -161,8 +147,8 @@ export default function AnalyticsGrid() {
   const mainRef = useRef<HTMLElement | null>(null);
 
   const [activeFilter, setActiveFilter] = useState<TimeFilter>('Monthly');
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState(getLocalDateKey());
+  const [selectedMonth, setSelectedMonth] = useState(getLocalMonthKey());
   const [selectedWeek, setSelectedWeek] = useState(getCurrentWeek());
   const [selectedWalletId, setSelectedWalletId] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -244,18 +230,12 @@ export default function AnalyticsGrid() {
       const txDateObj = new Date(tx.date);
       if (isNaN(txDateObj.getTime())) return false;
 
-      const txDateStr = txDateObj.toISOString().split('T')[0];
+      const txDateStr = getLocalDateKey(txDateObj);
 
       if (activeFilter === 'Daily' && txDateStr !== selectedDate) return false;
       if (activeFilter === 'Weekly') {
         if (!selectedWeek) return true;
-        const [y, w] = selectedWeek.split('-W');
-        const d = new Date(txDateObj);
-        d.setHours(0, 0, 0, 0);
-        d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-        const week1 = new Date(d.getFullYear(), 0, 4);
-        const txWeekNum = 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
-        if (d.getFullYear() !== parseInt(y) || txWeekNum !== parseInt(w)) return false;
+        if (getLocalWeekKey(txDateObj) !== selectedWeek) return false;
       }
       if (activeFilter === 'Monthly' && !txDateStr.startsWith(selectedMonth)) return false;
       if (selectedWalletId !== "all" && tx.walletId !== selectedWalletId) return false;
@@ -352,7 +332,7 @@ export default function AnalyticsGrid() {
     transactions.forEach((tx: any) => {
       if (tx.date) {
         const d = new Date(tx.date);
-        if (!isNaN(d.getTime())) dates.add(d.toISOString().split('T')[0]);
+        if (!isNaN(d.getTime())) dates.add(getLocalDateKey(d));
       }
     });
     return Math.max(dates.size, 1);
@@ -367,7 +347,7 @@ export default function AnalyticsGrid() {
     filteredData.forEach((tx: any) => {
       if (tx.date) {
         const d = new Date(tx.date);
-        if (!isNaN(d.getTime())) dates.add(d.toISOString().split('T')[0]);
+        if (!isNaN(d.getTime())) dates.add(getLocalDateKey(d));
       }
     });
     return Math.max(dates.size, 1);
@@ -440,12 +420,12 @@ export default function AnalyticsGrid() {
       if (!tx.date) return;
       const d = new Date(tx.date);
       if (isNaN(d.getTime())) return;
-      const s = d.toISOString().split('T')[0];
+      const s = getLocalDateKey(d);
 
       if (activeFilter === 'Daily') {
         const today = new Date(selectedDate);
         const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
-        const yStr = yesterday.toISOString().split('T')[0];
+        const yStr = getLocalDateKey(yesterday);
         if (s === yStr) prevList.push(tx);
       } else if (activeFilter === 'Weekly') {
         if (!selectedWeek) return;
@@ -603,6 +583,15 @@ export default function AnalyticsGrid() {
     });
     return max || 1;
   }, [analytics.chartData]);
+
+  const trendTotals = useMemo(() => {
+    return trendData.reduce((acc, d) => {
+      acc.in += Number(d.income) || 0;
+      acc.out += Number(d.expense) || 0;
+      acc.net += Number(d.net) || 0;
+      return acc;
+    }, { in: 0, out: 0, net: 0 });
+  }, [trendData]);
 
   return (
     <div className="flex h-[100dvh] w-full bg-[#050505] text-white overflow-hidden overscroll-none font-sans relative flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
@@ -771,20 +760,40 @@ export default function AnalyticsGrid() {
               </div>
 
               <div className="p-5 md:p-6 rounded-3xl bg-[#0a0a0a]/80 border border-white/5 shadow-xl backdrop-blur-xl lg:col-span-2 flex flex-col min-w-0 overflow-hidden">
-                <div className="flex items-center justify-between gap-3 mb-4 md:mb-5">
+                <div className="flex items-center justify-between gap-3 mb-3 md:mb-4">
                   <div className="flex flex-col gap-1 min-w-0">
                     <h3 className="text-base md:text-lg font-serif text-white">Cash Flow Trends</h3>
-                    <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Income · Expense · Transfer</span>
+                    <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest truncate">
+                      {trendData.length > 0 ? `${trendData[0].date} – ${trendData[trendData.length - 1].date}` : "Income · Expense · Transfer"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[9px] font-mono text-zinc-400 uppercase tracking-widest shrink-0 border border-white/10 bg-black/40 rounded-full px-2.5 py-1">
                     <MousePointer2 size={11} className="text-emerald-500/90" />
-                    Hover
+                    Hover / Tap
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 mb-4 md:mb-5 min-w-0">
+                  <div className="rounded-xl bg-white/[0.03] border border-white/5 px-3 py-2 flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[8px] md:text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Total In</span>
+                    <span className="text-sm md:text-base font-mono font-bold text-emerald-400 truncate">{formatRupiah(trendTotals.in)}</span>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] border border-white/5 px-3 py-2 flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[8px] md:text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Total Out</span>
+                    <span className="text-sm md:text-base font-mono font-bold text-red-400 truncate">{formatRupiah(trendTotals.out)}</span>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] border border-white/5 px-3 py-2 flex flex-col gap-0.5 min-w-0">
+                    <span className="text-[8px] md:text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Net</span>
+                    <span className={cn("text-sm md:text-base font-mono font-bold truncate", trendTotals.net >= 0 ? "text-zinc-100" : "text-red-400")}>
+                      {trendTotals.net >= 0 ? "+" : "-"}{formatRupiah(Math.abs(trendTotals.net))}
+                    </span>
                   </div>
                 </div>
 
                 <div
                   className="flex-1 w-full min-h-[200px] md:min-h-[230px] overflow-hidden relative cursor-crosshair"
                   onMouseLeave={() => setHoverIdx(null)}
+                  onPointerLeave={() => setHoverIdx(null)}
                 >
                   {trendData.length === 0 ? (
                     <div className="w-full h-full flex items-center justify-center text-[10px] font-mono text-zinc-600 uppercase tracking-widest">No Data Available</div>
@@ -803,9 +812,9 @@ export default function AnalyticsGrid() {
                       const neg = v < 0 ? '-' : '';
                       const a = Math.abs(v);
                       if (a >= 1e12) return `${neg}Rp ${(a / 1e12).toLocaleString('id-ID', { maximumFractionDigits: 1 })} T`;
-                      if (a >= 1e9) return `${neg}Rp ${(a / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
-                      if (a >= 1e6) return `${neg}Rp ${(a / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
-                      if (a >= 1e3) return `${neg}Rp ${(a / 1e3).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;
+                      if (a >= 1e9) return `${neg}Rp ${(a / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 })} B`;
+                      if (a >= 1e6) return `${neg}Rp ${(a / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
+                      if (a >= 1e3) return `${neg}Rp ${(a / 1e3).toLocaleString('id-ID', { maximumFractionDigits: 0 })} K`;
                       return `${neg}Rp ${a}`;
                     };
 
@@ -850,7 +859,7 @@ export default function AnalyticsGrid() {
                           const v = maxVal * t;
                           return (
                             <g key={`grid-${t}`}>
-                              <line x1={padX} y1={scaleY(v)} x2={padX + chartW} y2={scaleY(v)} stroke="white" strokeOpacity="0.08" strokeWidth="1" />
+                              <line x1={padX} y1={scaleY(v)} x2={padX + chartW} y2={scaleY(v)} stroke="white" strokeOpacity={t === 0 ? "0.18" : "0.07"} strokeWidth={t === 0 ? 1.5 : 1} />
                               <text x={padX - 10} y={scaleY(v) + 3.5} textAnchor="end" fill="#a1a1aa" fontSize="10" fontFamily="mono" fontWeight="bold">
                                 {fmtCompact(v)}
                               </text>
@@ -898,7 +907,8 @@ export default function AnalyticsGrid() {
                           const cx = scaleX(hoverIdx);
                           const rightSide = hoverIdx > data.length * 0.6;
                           const rows = visibleLineConfigs.length;
-                          const tooltipH = 32 + rows * 20;
+                          const tooltipH = 32 + rows * 20 + 26;
+                          const netVal = (data[hoverIdx] as any).net as number;
                           const tooltipX = Math.max(padX, Math.min(rightSide ? cx - 195 : cx + 12, w - 202));
                           return (
                             <g>
@@ -921,14 +931,20 @@ export default function AnalyticsGrid() {
                                   <text x={tooltipX + 178} y={padTop + 37 + idx * 20} fill="white" fontSize="9.5" fontFamily="mono" textAnchor="end" fontWeight="bold">{formatRupiah((data[hoverIdx] as any)[l.key] as number)}</text>
                                 </g>
                               ))}
+                              <line x1={tooltipX + 12} y1={padTop + 32 + rows * 20} x2={tooltipX + 178} y2={padTop + 32 + rows * 20} stroke="white" strokeOpacity="0.12" />
+                              <g>
+                                <text x={tooltipX + 26} y={padTop + 47 + rows * 20} fill="#a1a1aa" fontSize="9.5" fontFamily="mono">Net</text>
+                                <text x={tooltipX + 178} y={padTop + 47 + rows * 20} fill={netVal >= 0 ? "#34d399" : "#f87171"} fontSize="9.5" fontFamily="mono" textAnchor="end" fontWeight="bold">{formatRupiah(netVal)}</text>
+                              </g>
                             </g>
                           );
                         })()}
 
                         {data.map((d, i) => (
                           <rect key={`hit-${i}`} x={scaleX(i) - 12} y={padTop} width={24} height={chartH} fill="transparent"
-                            onMouseEnter={() => setHoverIdx(i)}
-                            onMouseLeave={() => setHoverIdx(null)}
+                            onPointerEnter={() => setHoverIdx(i)}
+                            onPointerLeave={() => setHoverIdx(null)}
+                            onPointerDown={() => setHoverIdx(i)}
                           />
                         ))}
 
@@ -1096,7 +1112,7 @@ export default function AnalyticsGrid() {
                   }
                   if (activeFilter === 'Daily') {
                     const d = new Date(selectedDate); d.setDate(d.getDate() - 1);
-                    return { current: selectedDate, prev: d.toISOString().split('T')[0] };
+                    return { current: selectedDate, prev: getLocalDateKey(d) };
                   }
                   if (activeFilter === 'Weekly') {
                     const [y, w] = selectedWeek.split('-W').map(Number);

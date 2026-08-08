@@ -4,17 +4,7 @@ import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Tag, Calendar, Wallet as WalletIcon, ArrowUpRight, ArrowDownRight, ArrowRightLeft, ChevronDown, Plus, Loader2, Briefcase, Activity, AlertTriangle, Edit2, Trash2 } from "lucide-react";
 import { cn, getLocalDateKey } from "@/lib/utils";
-
-const EXPENSE_CATEGORIES = [
-  "F&B (Eats/Coffee)", "Entertainment (Games/Streaming)",
-  "Sports (Futsal/Gym)", "Transportation (Gas/Train/Ride)",
-  "Essentials (Rent/Groceries)", "Fashion (Clothes/Skincare)", "Other"
-];
-
-const INCOME_CATEGORIES = [
-  "Salary (Teaching/Work)", "Freelance Project (Web/IT)",
-  "Allowance / Parents", "Bonus / Other"
-];
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/categories";
 
 interface TransactionModalProps {
   isOpen: boolean;
@@ -65,7 +55,7 @@ export function TransactionModal({
         setCategory(editingTx.category);
         setSelectedWalletId(editingTx.walletId);
         setTargetWalletId(editingTx.targetWalletId || "");
-        setDate(new Date(editingTx.date).toISOString().split('T')[0]);
+        setDate(getLocalDateKey(new Date(editingTx.date)));
       } else {
         setTxType("expense");
         setAmount("");

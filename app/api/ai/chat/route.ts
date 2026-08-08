@@ -3,8 +3,10 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
 import { systemPrompts, tools, executeFunction, classifyIntent, detectLanguage, extractWalletName, EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/ai";
-import { ai, GROQ_CHAT_MODEL, GROQ_VISION_MODEL, AI_PROVIDER_LABEL, AI_IS_LOCAL } from "@/lib/llm";
+import { inferCategory, sanitizeCategory } from "@/lib/categories";
+import { ai, AI_CHAT_MODEL, AI_VISION_MODEL, AI_PROVIDER_LABEL, AI_IS_LOCAL } from "@/lib/llm";
 import prisma from "@/lib/prisma";
+import { getLocalDateKey, safeTransactionDate } from "@/lib/utils";
 import fs from "fs";
 
 const debugLog = (msg: string) => {
@@ -17,7 +19,8 @@ const debugLog = (msg: string) => {
 
 const WALLET_VALIDATION_PROMPT = `\n\nRESPONSE FORMATTING RULES:
 - Always format money as Rp X.XXX (use period for thousands, e.g. Rp 1.500.000)
-- Use emojis to make responses visually scannable
+- NEVER use markdown asterisks (* or **) or underscores (_) — all text renders as-is, use plain newlines for line breaks
+- Max 1 emoji per reply, only when relevant. No emoji spam like 💳✨🔥
 - Keep responses concise (2-4 sentences max for summaries)
 - NEVER output raw JSON or code blocks with financial data
 - When showing category breakdown, mention the top 3 categories`;
@@ -38,17 +41,56 @@ const ollamaLocal = new OpenAI({
 });
 const LOCAL_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "qwen3:4b-instruct";
 
-const CHAT_MODEL = GROQ_CHAT_MODEL;
-const VISION_MODEL = GROQ_VISION_MODEL;
+const CHAT_MODEL = AI_CHAT_MODEL;
+const VISION_MODEL = AI_VISION_MODEL;
 
 async function getContext(userId: string, name: string) {
   const wallets = await prisma.wallet.findMany({ where: { userId } });
   const customCats = await prisma.category.findMany({ where: { userId } });
+
+  const recentTransactions = await prisma.transaction.findMany({
+    where: { userId },
+    orderBy: { date: "desc" },
+    take: 7,
+    select: { title: true, amount: true, type: true, category: true, date: true }
+  });
+
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthTxs = await prisma.transaction.findMany({
+    where: { userId, date: { gte: monthStart } },
+    select: { title: true, amount: true, type: true, category: true }
+  });
+
+  const monthExpense = monthTxs.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const monthIncome = monthTxs.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
+
+  const byCategory: Record<string, number> = {};
+  monthTxs.filter(t => t.type === "expense").forEach(t => {
+    byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
+  });
+  const topCategories = Object.entries(byCategory).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    .map(([category, amount]) => ({ category, amount }));
+
+  const expenseTxs = monthTxs.filter(t => t.type === "expense").sort((a, b) => b.amount - a.amount);
+  const largestExpenseThisMonth = expenseTxs[0] ? { title: expenseTxs[0].title, amount: expenseTxs[0].amount } : null;
+
   return {
     name: name?.split(" ")[0] || "Buddy",
     wallets: wallets.map(w => ({ id: w.id, name: w.name, type: w.type, balance: w.balance })),
     expenseCategories: [...EXPENSE_CATEGORIES, ...customCats.filter(c => c.type === "expense").map(c => c.name)],
-    incomeCategories: [...INCOME_CATEGORIES, ...customCats.filter(c => c.type === "income").map(c => c.name)]
+    incomeCategories: [...INCOME_CATEGORIES, ...customCats.filter(c => c.type === "income").map(c => c.name)],
+    recentTransactions: recentTransactions.map(t => ({
+      title: t.title, amount: t.amount, type: t.type, category: t.category, date: t.date
+    })),
+    thisMonth: {
+      expense: monthExpense,
+      income: monthIncome,
+      netFlow: monthIncome - monthExpense,
+      transactionCount: monthTxs.length,
+      topCategories
+    },
+    largestExpenseThisMonth
   };
 }
 
@@ -91,7 +133,7 @@ function fixAndParseJson(raw: string): any {
 }
 
 function extractToolCall(text: string): { name: string; args: any } | null {
-  const knownFunctions = ['suggestTransaction', 'queryFinances', 'getWalletSummary'];
+  const knownFunctions = ['suggestTransaction', 'suggestTransfer', 'queryFinances', 'getWalletSummary'];
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== '{') continue;
     const jsonBlock = extractBalancedJson(text, i);
@@ -155,16 +197,131 @@ function invalidSuggestionReply(args: any, hasContent: string): string {
   return hasContent ? `${hasContent}\n\n${hint}` : hint;
 }
 
-function normalizeToolArgs(args: any): any {
+function normalizeToolArgs(args: any, ctx?: any): any {
+  const type: "income" | "expense" = args.type === "income" ? "income" : "expense";
   const amount = parseAmountValue(args.amount);
+  const validCats = type === "income" ? ctx?.incomeCategories : ctx?.expenseCategories;
+  let category = sanitizeCategory(type, args.category, validCats);
+  if (!category) category = inferCategory(type, args.title || args.category || "");
   return {
-    type: args.type || "expense",
+    type,
     amount: amount || 0,
     title: args.title || args.category || "Transaction",
-    category: args.category || "",
+    category,
     walletName: args.walletName || "",
-    date: args.date || new Date().toISOString().split("T")[0]
+    date: safeTransactionDate(args.date)
   };
+}
+
+const RECORD_EXPENSE_WORDS = /\b(beli|record|catat|abis|bayar|pesan|makan|belanja|jajan|bought|purchase|paid|expense|spent|minum|sarapan)\b/i;
+const RECORD_INCOME_WORDS = /\b(gaji|gajian|dapet|terima|bonus|pemasukan|income|salary|payday|allowance|received|got\s+paid|gajian)\b/i;
+
+function parseInlineAmountValue(raw: string): number {
+  if (!raw) return 0;
+  const s = String(raw).trim().toLowerCase().replace(/\brp\b/g, "").replace(/\s+/g, "").trim();
+  if (!s) return 0;
+  const m = s.match(/^([\d.,]+?)([a-z]*)$/);
+  if (!m) return 0;
+  const numPart = m[1];
+  const suffix = m[2];
+  let normalized = numPart;
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(numPart)) {
+    normalized = numPart.replace(/[.,]/g, "");
+  } else {
+    normalized = numPart.replace(/,/g, ".");
+  }
+  let value = parseFloat(normalized);
+  if (isNaN(value)) return 0;
+  if (suffix === "k" || suffix === "rb" || suffix === "ribu") value *= 1e3;
+  else if (suffix === "miliar" || suffix === "milyar") value *= 1e9;
+  else if (suffix === "jt" || suffix === "juta" || suffix === "jta" || suffix === "mln" || suffix === "mio" || suffix === "million") value *= 1e6;
+  return Math.round(value);
+}
+
+function findAmountInText(text: string): { value: number; index: number } | null {
+  const lower = text.toLowerCase();
+  const m = lower.match(/\d[\d.,]*\s*(?:ribu|rb|jt|juta|jta|miliar|milyar|mln|mio|million|k)?/);
+  if (!m || m.index === undefined) return null;
+  const value = parseInlineAmountValue(m[0]);
+  if (!value) return null;
+  return { value, index: m.index };
+}
+
+function extractWalletFromText(text: string): string | null {
+  const t = text.replace(/\b(yaa+|yah|dong|aja|nih|sih|dah|deh|saja|bgt|banget)\b\s*$/gi, "").trim();
+  const m = t.toLowerCase().match(/(?:^|\s)(?:pake|pakai|dari|via|ke)\s+([a-z0-9]+(?:\s+[a-z0-9]+)*?)\s*$/);
+  return m ? m[1].trim() : null;
+}
+
+function cleanTitlePart(part: string): string {
+  return part
+    .replace(/\b(mau|gw|gue|aku|saya|tolong|udah|udh|abis|barusan|hari\s+ini|nih|dong|yaa+|yah|aja|sih|deh|pingin|pengen|haloo+|halo|hallo|iya|kak|bro|bray|gaskeun|seharga)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s.,:;!?-]+|[\s.,:;!?-]+$/g, "")
+    .trim();
+}
+
+function parseTransactionFromMessage(message: string, ctx: any): any | null {
+  const text = message.trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+
+  const isExpense = RECORD_EXPENSE_WORDS.test(lower);
+  const isIncome = RECORD_INCOME_WORDS.test(lower);
+  if (!isExpense && !isIncome) return null;
+
+  const amountHit = findAmountInText(text);
+  if (!amountHit) return null;
+
+  const type: "income" | "expense" = isIncome ? "income" : "expense";
+  const walletName = extractWalletFromText(text);
+  const matchedWallet = walletName ? findMatchingWallet(ctx.wallets, walletName) : null;
+  if (!matchedWallet) return null;
+
+  let titlePart = text.slice(0, amountHit.index);
+  if (walletName) {
+    titlePart = titlePart.replace(
+      new RegExp(`(?:pake|pakai|dari|via|ke)\\s+${walletName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"),
+      " "
+    );
+  }
+  let title = cleanTitlePart(titlePart);
+  if (!title) title = type === "income" ? "Pemasukan" : "Pengeluaran";
+  else title = title.charAt(0).toUpperCase() + title.slice(1);
+
+  return {
+    type,
+    amount: amountHit.value,
+    title,
+    category: inferCategory(type, title),
+    walletName: matchedWallet.name,
+    walletId: matchedWallet.id,
+    date: safeTransactionDate()
+  };
+}
+
+function suggestReply(tx: any): string {
+  return `${tx.type === "expense" ? "🔻 Expense" : "🟢 Income"}: ${tx.title}\n💰 Rp ${(tx.amount || 0).toLocaleString("id-ID")}\n💳 ${tx.walletName || "—"}\n🏷️ ${tx.category || "—"}\n📅 ${tx.date || getLocalDateKey()}\n\nKonfirmasi?`;
+}
+
+function replyMentionsTransaction(reply: string, tx: any): boolean {
+  if (!reply) return false;
+  const r = reply.toLowerCase();
+  const amountFormatted = (tx.amount || 0).toLocaleString("id-ID");
+  if (r.includes(amountFormatted) || r.includes(String(tx.amount))) return true;
+  const titleWords = String(tx.title || "").toLowerCase().split(/\s+/).filter((w: string) => w.length >= 3);
+  return titleWords.some((w: string) => r.includes(w));
+}
+
+function fallbackTransaction(reply: string, userMessage: string, ctx: any): any | null {
+  const base = parseTransactionFromMessage(userMessage, ctx);
+  if (!base) return null;
+  const replyAmount = findAmountInText(reply);
+  if (replyAmount && replyAmount.value > 0 && replyAmount.value !== base.amount) {
+    base.amount = replyAmount.value;
+  }
+  if (!replyMentionsTransaction(reply, base)) return null;
+  return base;
 }
 
 function findMatchingWallet(wallets: any[], walletName: string): any | null {
@@ -175,7 +332,7 @@ function findMatchingWallet(wallets: any[], walletName: string): any | null {
 async function handleSuggestTransaction(
   rawArgs: any, ctx: any, receiptUrl: string | null
 ): Promise<{ reply: string; action: string | null; transaction?: any }> {
-  const args = normalizeToolArgs(rawArgs);
+  const args = normalizeToolArgs(rawArgs, ctx);
   const matchedWallet = findMatchingWallet(ctx.wallets, args.walletName);
   if (!matchedWallet) {
     const walletList = ctx.wallets.map((w: any) => w.name).join(", ");
@@ -185,13 +342,78 @@ async function handleSuggestTransaction(
     return { reply: msg, action: null };
   }
   return {
-    reply: `${args.type === "expense" ? "🔻 Expense" : "🟢 Income"}: *${args.title}*\n💰 Rp ${(args.amount || 0).toLocaleString("id-ID")}\n💳 ${matchedWallet.name}\n🏷️ ${args.category || "—"}\n📅 ${args.date || new Date().toISOString().split("T")[0]}\n\nKonfirmasi?`,
+    reply: suggestReply({ ...args, walletName: matchedWallet.name }),
     action: "confirm_transaction" as const,
     transaction: {
       type: args.type, amount: args.amount, title: args.title,
       category: args.category, walletName: args.walletName,
       walletId: matchedWallet.id,
-      date: args.date || new Date().toISOString().split("T")[0],
+      date: args.date || getLocalDateKey(),
+      receiptUrl: receiptUrl || null
+    }
+  };
+}
+
+function isValidTransferArgs(args: any): boolean {
+  if (!args) return false;
+  const numAmount = parseAmountValue(args.amount);
+  if (!numAmount || numAmount <= 0) return false;
+  if (!args.sourceWalletName || !args.targetWalletName) return false;
+  return true;
+}
+
+function invalidTransferReply(args: any, hasContent: string): string {
+  const numAmount = parseAmountValue(args.amount);
+  const missing: string[] = [];
+  if (!numAmount || numAmount <= 0) missing.push("berapa nominalnya");
+  if (!args.sourceWalletName) missing.push("dompet pembayarnya (dari mana)");
+  if (!args.targetWalletName) missing.push("dompet utangnya (paylater/cc mana)");
+  const hint = missing.length ? `Gw butuh info dulu: ${missing.join(" sama ")}?` : "Ada yang kurang. Bayar tagihan yang mana?";
+  return hasContent ? `${hasContent}\n\n${hint}` : hint;
+}
+
+function suggestTransferReply(tx: any): string {
+  return `🔁 Transfer: ${tx.title}\n💰 Rp ${(tx.amount || 0).toLocaleString("id-ID")}\n⬅️ ${tx.walletName} → ${tx.targetWalletName}\n📅 ${tx.date || getLocalDateKey()}\n\nKonfirmasi?`;
+}
+
+async function handleSuggestTransfer(
+  rawArgs: any, ctx: any, receiptUrl: string | null
+): Promise<{ reply: string; action: string | null; transaction?: any }> {
+  const amount = parseAmountValue(rawArgs.amount);
+  const source = findMatchingWallet(ctx.wallets, rawArgs.sourceWalletName);
+  const target = findMatchingWallet(ctx.wallets, rawArgs.targetWalletName);
+  const walletList = ctx.wallets.map((w: any) => w.name).join(", ");
+
+  if (!source && !target) {
+    const msg = ctx.wallets.length === 0
+      ? "Lo belum punya dompet nih. Buat dulu di sidebar ya."
+      : `Dompet "${rawArgs.sourceWalletName}" & "${rawArgs.targetWalletName}" gak ditemukan. Dompet lo: ${walletList}.`;
+    return { reply: msg, action: null };
+  }
+  if (!source) {
+    return { reply: `Dompet pembayar "${rawArgs.sourceWalletName}" gak ditemukan. Dompet lo: ${walletList}. Mau bayar pake dompet mana?`, action: null };
+  }
+  if (!target) {
+    return { reply: `Dompet utang "${rawArgs.targetWalletName}" gak ditemukan. Dompet lo: ${walletList}. Paylater/cc lo yang mana?`, action: null };
+  }
+  if (source.id === target.id) {
+    return { reply: "Dompet pembayar sama dompet utangnya itu sama. Bayar utang pake dompet yang lain dong.", action: null };
+  }
+
+  const title = rawArgs.title || `Bayar ${target.name}`;
+  return {
+    reply: suggestTransferReply({ ...rawArgs, title, amount, walletName: source.name, targetWalletName: target.name }),
+    action: "confirm_transaction" as const,
+    transaction: {
+      type: "transfer",
+      amount,
+      title,
+      category: "Transfer",
+      walletName: source.name,
+      walletId: source.id,
+      targetWalletName: target.name,
+      targetWalletId: target.id,
+      date: safeTransactionDate(rawArgs.date),
       receiptUrl: receiptUrl || null
     }
   };
@@ -314,9 +536,26 @@ async function callOllama(
     if (parsed && parsed.name === "suggestTransaction" && isValidToolArgs(parsed.args)) {
       return await handleSuggestTransaction(parsed.args, ctx, receiptUrl);
     }
-    if (parsed && parsed.name !== "suggestTransaction") {
+    if (parsed && parsed.name === "suggestTransfer" && isValidTransferArgs(parsed.args)) {
+      return await handleSuggestTransfer(parsed.args, ctx, receiptUrl);
+    }
+    if (parsed && parsed.name !== "suggestTransaction" && parsed.name !== "suggestTransfer") {
       const result = await executeFunction(userId, parsed.name, parsed.args);
       return await followUpAfterFunction(model, messages, parsed.name, parsed.args, result);
+    }
+    const fallbackTx = fallbackTransaction(text, userMessage, ctx);
+    if (fallbackTx) {
+      return {
+        reply: suggestReply(fallbackTx),
+        action: "confirm_transaction" as const,
+        transaction: {
+          type: fallbackTx.type, amount: fallbackTx.amount, title: fallbackTx.title,
+          category: fallbackTx.category, walletName: fallbackTx.walletName,
+          walletId: fallbackTx.walletId,
+          date: fallbackTx.date,
+          receiptUrl: receiptUrl || null
+        }
+      };
     }
     return { reply: text, action: null as null };
   }
@@ -324,9 +563,15 @@ async function callOllama(
   const ftc = toolCalls.find(tc => tc.type === 'function') as OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall | undefined;
   if (!ftc) return { reply: choice.message.content || "...", action: null as null };
 
-  if (ftc.function.name === "suggestTransaction") {
+  if (ftc.function.name === "suggestTransaction" || ftc.function.name === "suggestTransfer") {
     let args: any;
     try { args = JSON.parse(ftc.function.arguments); } catch { args = null; }
+    if (ftc.function.name === "suggestTransfer") {
+      if (!args || !isValidTransferArgs(args)) {
+        return { reply: invalidTransferReply(args, choice.message.content || ""), action: null as null };
+      }
+      return await handleSuggestTransfer(args, ctx, receiptUrl);
+    }
     if (!args || !isValidToolArgs(args)) {
       return { reply: invalidSuggestionReply(args, choice.message.content || ""), action: null as null };
     }
@@ -369,6 +614,7 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const { message, history = [], personality = "brutal" } = body;
+    const forcedLang: "ENGLISH" | "INDONESIA" | null = body.lang === "ENGLISH" || body.lang === "INDONESIA" ? body.lang : null;
     const { receiptUrl, receiptContext } = body;
     const userMessage = typeof message === 'string' ? message : JSON.stringify(message);
 
@@ -380,7 +626,7 @@ export async function POST(req: Request) {
     debugLog(`getContext: ${Date.now() - tReq0}ms`);
     const pKey = ((personality === "normal" || personality === "professional") ? personality : "brutal") as keyof typeof systemPrompts;
     const langKey = detectLanguage(userMessage);
-    let systemPrompt = systemPrompts[pKey](ctx, langKey);
+    let systemPrompt = systemPrompts[pKey](ctx, langKey, forcedLang || undefined);
 
     const intent = classifyIntent(userMessage);
     if (intent.function !== "unknown") {

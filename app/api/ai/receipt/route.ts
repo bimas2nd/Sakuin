@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
-import { ai, GROQ_VISION_MODEL, AI_IS_LOCAL, AI_PROVIDER_LABEL } from "@/lib/llm";
+import { ai, AI_VISION_MODEL, AI_IS_LOCAL, AI_PROVIDER_LABEL } from "@/lib/llm";
 import { supabaseAdmin } from "@/lib/supabase";
 
 const ollamaLocal = new OpenAI({
@@ -125,19 +125,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Failed to get public URL" }, { status: 500 });
     }
 
-    // Prepare base64 data URI for Ollama local fallback
     const base64 = buffer.toString("base64");
     const mimeType = file.type;
     const dataUri = `data:${mimeType};base64,${base64}`;
 
-    let visionResponse;
-    try {
-      visionResponse = await ai.chat.completions.create({
-        model: GROQ_VISION_MODEL,
-        messages: [
-          {
-            role: "system",
-            content: `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
+    const RECEIPT_SYSTEM_PROMPT = `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
 {
   "items": [
     { "name": "nama item", "price": 12345 }
@@ -147,39 +139,37 @@ export async function POST(req: Request) {
   "store": "nama toko jika terbaca"
 }
 
-Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"items":[],"total":0,"date":"","store":""}`
-          },
+Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"items":[],"total":0,"date":"","store":""}`;
+
+    const readReceipt = (image: string, hint?: string) =>
+      ai.chat.completions.create({
+        model: AI_VISION_MODEL,
+        temperature: 0,
+        messages: [
+          { role: "system", content: RECEIPT_SYSTEM_PROMPT },
           {
             role: "user",
             content: [
-              { type: "text", text: "Bacain struk ini" },
-              { type: "image_url", image_url: { url: imageUrl } }
+              { type: "text", text: hint || "Bacain struk ini" },
+              { type: "image_url", image_url: { url: image } }
             ]
           }
         ],
         max_tokens: 1024,
       });
+
+    let visionResponse;
+    try {
+      visionResponse = await readReceipt(dataUri);
     } catch (cloudErr: any) {
       const cloudCode = cloudErr?.error?.code || cloudErr?.code || "";
       const cloudMsg = cloudErr?.message || "";
       if (cloudCode === "model_not_found" || cloudCode === "model_decommissioned" || cloudMsg.includes("model_not_found") || cloudMsg.includes("model_decommissioned")) {
         visionResponse = await ollamaLocal.chat.completions.create({
           model: LOCAL_VISION_MODEL,
+          temperature: 0,
           messages: [
-            {
-              role: "system",
-              content: `Anda adalah asisten yang membaca struk belanja. Analisis gambar struk dan berikan informasi berikut dalam format JSON:
-{
-  "items": [
-    { "name": "nama item", "price": 12345 }
-  ],
-  "total": 12345,
-  "date": "YYYY-MM-DD jika terbaca",
-  "store": "nama toko jika terbaca"
-}
-
-Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"items":[],"total":0,"date":"","store":""}`
-            },
+            { role: "system", content: RECEIPT_SYSTEM_PROMPT },
             {
               role: "user",
               content: [
@@ -195,11 +185,34 @@ Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"item
       }
     }
 
-    const rawText = visionResponse.choices[0]?.message?.content || "{}";
-    let receiptData = normalizeReceipt(extractReceiptJson(rawText));
+    const parseReceipt = (response: any) =>
+      normalizeReceipt(extractReceiptJson(response?.choices?.[0]?.message?.content || "{}"));
 
-    if (receiptData.items.length === 0) {
-      receiptData = normalizeReceipt(null);
+    const isTrustworthy = (r: any) => {
+      if (!Array.isArray(r.items) || r.items.length === 0) return false;
+      const sum = r.items.reduce((s: number, i: any) => s + (Number(i.price) || 0), 0);
+      if (sum <= 0) return false;
+      if (r.total > 0 && Math.abs(sum - r.total) > Math.max(1000, r.total * 0.15)) return false;
+      return true;
+    };
+
+    const pickBest = (a: any, b: any) => {
+      const ta = isTrustworthy(a);
+      const tb = isTrustworthy(b);
+      if (ta && !tb) return a;
+      if (!ta && tb) return b;
+      if (ta && tb) return a.items.length >= b.items.length ? a : b;
+      const score = (r: any) => r.items.length + (r.total > 0 ? 1 : 0);
+      return score(a) >= score(b) ? a : b;
+    };
+
+    let receiptData = parseReceipt(visionResponse);
+
+    if (!isTrustworthy(receiptData)) {
+      try {
+        const retry = await readReceipt(imageUrl, "Bacain ulang struk ini dengan teliti, perhatikan nama item dan semua angka sampai sesuai total.");
+        receiptData = pickBest(receiptData, parseReceipt(retry));
+      } catch {}
     }
 
     return NextResponse.json({
@@ -237,8 +250,8 @@ Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"item
     if (msg.includes("model") && (msg.includes("not found") || msg.includes("404"))) {
       return NextResponse.json({
         message: AI_IS_LOCAL
-          ? `Model ${GROQ_VISION_MODEL} belum di-pull. Jalankan: ollama pull ${GROQ_VISION_MODEL}`
-          : `Model "${GROQ_VISION_MODEL}" tidak tersedia di provider (${AI_PROVIDER_LABEL}). Cek variabel AI_VISION_MODEL.`
+          ? `Model ${AI_VISION_MODEL} belum di-pull. Jalankan: ollama pull ${AI_VISION_MODEL}`
+          : `Model "${AI_VISION_MODEL}" tidak tersedia di provider (${AI_PROVIDER_LABEL}). Cek variabel AI_VISION_MODEL.`
       }, { status: 404 });
     }
     if (msg.includes("429")) {

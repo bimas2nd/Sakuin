@@ -32,7 +32,7 @@ import {
   Crop,
   AtSign,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getLocalDateKey } from "@/lib/utils";
 
 type ProfileData = {
   id: string;
@@ -334,7 +334,7 @@ export default function ProfilePage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `sakuin-transactions-${new Date().toISOString().split("T")[0]}.csv`;
+      a.download = `sakuin-transactions-${getLocalDateKey()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

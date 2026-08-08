@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { getLocalDateKey } from "@/lib/utils";
 
 export const dynamic = 'force-dynamic'; 
 
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
 
     const transactions = await prisma.transaction.findMany({
       where: { userId: session.user.id },
-      orderBy: { date: 'desc' }, 
+      orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], 
       include: { wallet: true } 
     });
     console.log("API: /api/transactions - Fetched", transactions.length, "transactions.");
@@ -39,6 +40,8 @@ export async function POST(req: Request) {
     const userId = session.user.id;
     const body = await req.json();
     const { walletId, targetWalletId, type, amount, title, category, date, receiptUrl } = body;
+
+    const safeDate = date && !isNaN(new Date(date).getTime()) ? date : getLocalDateKey();
 
     // Cek Dompet Asal dulu bos
     const sourceWallet = await prisma.wallet.findUnique({ where: { id: walletId, userId } });
@@ -85,7 +88,7 @@ export async function POST(req: Request) {
       data: {
         userId, walletId, type, amount, title,
         category: type === 'transfer' ? 'Transfer' : category,
-        date: new Date(date),
+        date: new Date(safeDate.length === 10 ? safeDate + "T00:00:00" : safeDate),
         receiptUrl: receiptUrl || null
       }
     });

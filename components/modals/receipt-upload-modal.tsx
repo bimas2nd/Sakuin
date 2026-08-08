@@ -21,8 +21,39 @@ export function ReceiptUploadModal({
   const [isUploading, setIsUploading] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("environment");
   const [cameraError, setCameraError] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const webcamRef = useRef<Webcam>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const downscaleImage = async (source: File): Promise<File> => {
+    try {
+      const bitmap = await createImageBitmap(source);
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      if (scale >= 1) {
+        bitmap.close();
+        return source;
+      }
+      const w = Math.round(bitmap.width * scale);
+      const h = Math.round(bitmap.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        bitmap.close();
+        return source;
+      }
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+      if (!blob) return source;
+      const baseName = source.name.split(".")[0] || "receipt";
+      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+    } catch {
+      return source;
+    }
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -51,8 +82,9 @@ export function ReceiptUploadModal({
     setIsUploading(true);
 
     try {
+      const preparedFile = await downscaleImage(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
 
       const res = await fetch("/api/ai/receipt", {
         method: "POST",
@@ -66,7 +98,7 @@ export function ReceiptUploadModal({
         onClose();
       } else {
         const err = await res.json();
-        alert(err.message || err.error || "Gagal upload struk.");
+        alert(err.message || err.error || "Failed to upload receipt.");
       }
     } catch {
       alert("Server error.");
@@ -108,10 +140,10 @@ export function ReceiptUploadModal({
             <div className="flex items-center justify-between mb-6 relative z-10">
               <div className="flex flex-col">
                 <h2 className="text-xl md:text-2xl font-serif text-white tracking-tight">
-                  Upload Struk
+                  Upload Receipt
                 </h2>
                 <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest mt-1">
-                  {mode === "camera" ? "Foto struk belanja" : "Pilih gambar struk"}
+                  {mode === "camera" ? "Capture your receipt" : "Pick a receipt image"}
                 </span>
               </div>
               <button onClick={handleClose} className="p-2 bg-zinc-900 border border-white/5 rounded-full text-zinc-500 hover:text-white transition-colors">
@@ -123,14 +155,14 @@ export function ReceiptUploadModal({
               {mode === "select" && (
                 <div className="grid grid-cols-2 gap-4">
                   <button
-                    onClick={() => { setCameraError(false); setMode("camera"); }}
+                    onClick={() => { setCameraError(false); setCameraReady(false); setMode("camera"); }}
                     className="flex flex-col items-center gap-4 p-8 rounded-2xl bg-zinc-900/50 border border-white/5 hover:border-zinc-600 transition-all active:scale-95"
                   >
                     <div className="w-16 h-16 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
                       <Camera size={28} className="text-blue-400" />
                     </div>
-                    <span className="text-sm font-mono text-zinc-300">Kamera</span>
-                    <span className="text-[9px] text-zinc-500 text-center">Foto langsung dari kamera</span>
+                    <span className="text-sm font-mono text-zinc-300">Camera</span>
+                    <span className="text-[9px] text-zinc-500 text-center">Take a photo right now</span>
                   </button>
 
                   <button
@@ -141,7 +173,7 @@ export function ReceiptUploadModal({
                       <ImageUp size={28} className="text-emerald-400" />
                     </div>
                     <span className="text-sm font-mono text-zinc-300">Gallery</span>
-                    <span className="text-[9px] text-zinc-500 text-center">Pilih dari galeri</span>
+                    <span className="text-[9px] text-zinc-500 text-center">Pick from your gallery</span>
                   </button>
                   <input
                     ref={fileInputRef}
@@ -163,7 +195,7 @@ export function ReceiptUploadModal({
                       screenshotQuality={0.8}
                       videoConstraints={{ facingMode, width: 1080, height: 1920 }}
                       className="w-full h-80 object-cover"
-                      onUserMedia={() => setCameraError(false)}
+                      onUserMedia={() => { setCameraError(false); setCameraReady(true); }}
                       onUserMediaError={() => setCameraError(true)}
                     />
                     <div className="absolute inset-0 border-2 border-dashed border-white/10 rounded-2xl m-4 pointer-events-none flex items-center justify-center">
@@ -173,13 +205,13 @@ export function ReceiptUploadModal({
                       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6 bg-black/70">
                         <Camera size={28} className="text-zinc-600" />
                         <p className="text-xs text-zinc-400 leading-relaxed">
-                          Kamera tidak bisa dibuka. Periksa izin kamera, atau pilih foto dari galeri.
+                          Couldn't access the camera. Check your camera permission, or pick a photo from your gallery.
                         </p>
                         <button
-                          onClick={() => { setCameraError(false); setMode("select"); }}
-                          className="text-[10px] font-mono text-zinc-400 hover:text-white underline underline-offset-4 transition-colors"
+                          onClick={() => { setCameraError(false); setCameraReady(false); setMode("select"); }}
+                          className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors"
                         >
-                          Pilih dari galeri
+                          Pick from gallery
                         </button>
                       </div>
                     )}
@@ -193,15 +225,16 @@ export function ReceiptUploadModal({
                     </button>
                     <button
                       onClick={captureFromCamera}
-                      className="px-8 py-3 rounded-full bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all active:scale-95"
+                      disabled={!cameraReady}
+                      className="px-8 py-3 rounded-full bg-white text-black text-xs font-bold uppercase tracking-widest hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      Ambil Foto
+                      {cameraReady ? "Take Photo" : "Starting camera..."}
                     </button>
                     <button
-                      onClick={() => setMode("select")}
+                      onClick={() => { setCameraReady(false); setMode("select"); }}
                       className="text-[10px] font-mono text-zinc-500 hover:text-zinc-300 transition-colors"
                     >
-                      Batal
+                      Cancel
                     </button>
                   </div>
                 </div>
@@ -218,7 +251,7 @@ export function ReceiptUploadModal({
                       disabled={isUploading}
                       className="py-4 rounded-full text-xs font-bold uppercase tracking-widest text-zinc-400 bg-zinc-900 border border-white/5 hover:text-white transition-all active:scale-95 disabled:opacity-50"
                     >
-                      {isUploading ? "" : "Ambil Ulang"}
+                      {isUploading ? "" : "Retake"}
                     </button>
                     <button
                       onClick={handleUpload}
@@ -226,9 +259,9 @@ export function ReceiptUploadModal({
                       className="py-4 rounded-full text-xs font-bold uppercase tracking-widest text-black bg-white hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                       {isUploading ? (
-                        <><Loader2 size={16} className="animate-spin" /> Memproses...</>
+                        <><Loader2 size={16} className="animate-spin" /> Processing...</>
                       ) : (
-                        <><Scan size={16} /> Proses Struk</>
+                        <><Scan size={16} /> Process Receipt</>
                       )}
                     </button>
                   </div>

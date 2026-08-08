@@ -7,7 +7,7 @@ import { QuickAddProvider } from "@/components/quick-add-provider";
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata = {
-  title: 'TAMEH | Financial Intelligence',
+  title: 'SAKUIN | Financial Intelligence',
   description: 'Smart financial tracking for Gen Z',
 };
 

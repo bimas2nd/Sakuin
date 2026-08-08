@@ -8,7 +8,9 @@ import {
   Flame, Send, Loader2, ArrowRight, Camera, Command,
   Bot, User, X, RotateCcw, ChevronDown, Pen, Wallet, PieChart
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, getLocalDateKey, safeTransactionDate } from "@/lib/utils";
+import { inferCategory, sanitizeCategory } from "@/lib/categories";
+import { notifyDataUpdated } from "@/components/quick-add-provider";
 import { TransactionConfirmModal } from "@/components/modals/transaction-confirm-modal";
 import { ReceiptUploadModal } from "@/components/modals/receipt-upload-modal";
 
@@ -20,12 +22,14 @@ interface Message {
 }
 
 interface PendingTransaction {
-  type: "income" | "expense";
+  type: "income" | "expense" | "transfer";
   amount: number;
   title: string;
   category: string;
   walletName: string;
   walletId: string | null;
+  targetWalletName?: string;
+  targetWalletId?: string | null;
   date: string;
   receiptUrl?: string | null;
 }
@@ -33,45 +37,46 @@ interface PendingTransaction {
 type Command = { cmd: string; desc: string; example: string; id?: string };
 
 const COMMANDS: Command[] = [
-  { cmd: "Record [item] [price]", id: "record", desc: "Catat pengeluaran atau pemasukan", example: "Record lunch 35k" },
-  { cmd: "Check balance", desc: "Cek saldo & net worth semua dompet", example: "How much money do I have?" },
-  { cmd: "Monthly summary", desc: "Ringkasan keuangan bulan ini", example: "Give me a monthly summary" },
-  { cmd: "Scan receipt", desc: "Upload foto struk biar AI bacain", example: "Scan this receipt" },
-  { cmd: "Roast me", desc: "Diejekin sama AI soal pengeluaran lo", example: "Roast my spending habits!" },
-  { cmd: "Spending by category", desc: "Lihat pengeluaran per kategori", example: "What did I spend on this month?" },
-  { cmd: "Weekly report", desc: "Ringkasan 7 hari terakhir", example: "How much did I spend this week?" },
-  { cmd: "Commands", desc: "Liat semua yang bisa AI lakuin", example: "/help" },
+  { cmd: "Record [item] [price]", id: "record", desc: "Log an expense or income", example: "Record lunch 35k" },
+  { cmd: "Pay [bill] [amount]", id: "pay", desc: "Pay paylater / credit card / installment", example: "Pay SPaylater 500k from BCA" },
+  { cmd: "Check balance", desc: "Check balance & net worth across all wallets", example: "How much money do I have?" },
+  { cmd: "Monthly summary", desc: "This month's financial summary", example: "Give me a monthly summary" },
+  { cmd: "Scan receipt", desc: "Upload a receipt photo and let AI read it", example: "Scan this receipt" },
+  { cmd: "Roast me", desc: "Let AI roast your spending habits", example: "Roast my spending habits!" },
+  { cmd: "Spending by category", desc: "See spending per category", example: "What did I spend on this month?" },
+  { cmd: "Weekly report", desc: "Summary of the last 7 days", example: "How much did I spend this week?" },
+  { cmd: "Commands", desc: "See everything AI can do", example: "/help" },
 ];
 
 const MISSIONS = [
   {
     icon: Pen,
     label: "Record",
-    desc: "Catat pemasukan & pengeluaran",
-    message: "Gw mau input transaksi"
+    desc: "Log income & expenses",
+    message: "I want to record a transaction"
   },
   {
     icon: Wallet,
     label: "Balance",
-    desc: "Cek saldo & net worth semua dompet",
+    desc: "Check balance & net worth across all wallets",
     message: "What's my current balance across all wallets?"
   },
   {
     icon: PieChart,
     label: "Report",
-    desc: "Ringkasan detail harian sampai bulanan",
+    desc: "Detailed daily to monthly summary",
     message: "Give me a detailed monthly summary of my finances"
   },
   {
     icon: Camera,
     label: "Scan",
-    desc: "Upload foto struk, AI baca otomatis",
+    desc: "Upload a receipt photo, AI reads it automatically",
     message: "I want to scan a receipt"
   },
   {
     icon: Flame,
     label: "Roast",
-    desc: "Dibakar habis-habisan buat gaya hidup lo",
+    desc: "Get brutally roasted for your spending habits",
     message: "Roast my spending habits!"
   },
 ];
@@ -84,9 +89,6 @@ const quickPrompts = [
   "I just got paid 5 million",
   "Scan a receipt for me"
 ];
-
-const RECORD_EXPENSE_WORDS = /\b(beli|record|catat|abis|bayar|pesan|makan|belanja|jajan|bought|purchase|paid|expense|spent|minum|sarapan)\b/i;
-const RECORD_INCOME_WORDS = /\b(gaji|gajian|dapet|terima|bonus|pemasukan|income|salary|payday|allowance|received|got\s+paid|gajian)\b/i;
 
 function parseAmountValue(raw: string): number {
   if (!raw) return 0;
@@ -125,51 +127,6 @@ function extractWalletFromText(text: string): string | null {
   return m ? m[1].trim() : null;
 }
 
-function cleanTitlePart(part: string): string {
-  return part
-    .replace(/\b(mau|gw|gue|aku|saya|tolong|udah|udh|abis|barusan|hari\s+ini|nih|dong|yaa+|yah|aja|sih|deh|pingin|pengen|haloo+|halo|hallo|iya|kak|bro|bray|gaskeun|seharga)\b/gi, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^[\s.,:;!?-]+|[\s.,:;!?-]+$/g, "")
-    .trim();
-}
-
-function buildTransactionFromMessage(message: string): PendingTransaction | null {
-  const text = message.trim();
-  if (!text) return null;
-  const lower = text.toLowerCase();
-
-  const isExpense = RECORD_EXPENSE_WORDS.test(lower);
-  const isIncome = RECORD_INCOME_WORDS.test(lower);
-  if (!isExpense && !isIncome) return null;
-
-  const amountHit = findAmount(text);
-  if (!amountHit) return null;
-
-  const type: "income" | "expense" = isIncome ? "income" : "expense";
-  const walletName = extractWalletFromText(text);
-
-  let titlePart = text.slice(0, amountHit.index);
-  if (walletName) {
-    titlePart = titlePart.replace(
-      new RegExp(`(?:pake|pakai|dari|via|ke)\\s+${walletName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"),
-      " "
-    );
-  }
-  let title = cleanTitlePart(titlePart);
-  if (!title) title = type === "income" ? "Pemasukan" : "Pengeluaran";
-  else title = title.charAt(0).toUpperCase() + title.slice(1);
-
-  return {
-    type,
-    amount: amountHit.value,
-    title,
-    category: "",
-    walletName: walletName || "",
-    walletId: null,
-    date: new Date().toISOString().split("T")[0],
-  };
-}
-
 function extractBalancedJson(text: string, startIdx: number): string | null {
   let depth = 0;
   let inString = false;
@@ -201,25 +158,39 @@ function normalizeTransaction(args: {
   category?: string;
   walletName?: string;
   walletId?: string | null;
+  targetWalletName?: string;
+  targetWalletId?: string | null;
   date?: string;
   receiptUrl?: string | null;
 }): PendingTransaction {
+  const type: "income" | "expense" | "transfer" =
+    args.type === "income" ? "income" : args.type === "transfer" ? "transfer" : "expense";
   const amount = typeof args.amount === "number" ? Math.round(args.amount) : parseAmountValue(String(args.amount || ""));
+  const title = args.title || args.description || args.category || (type === "transfer" ? "Transfer" : "Transaction");
+  let category: string = args.category || "";
+  if (type === "transfer") {
+    category = "Transfer";
+  } else {
+    category = sanitizeCategory(type, args.category);
+    if (!category) category = inferCategory(type, title);
+  }
   return {
-    type: args.type === "income" ? "income" : "expense",
+    type,
     amount: amount || 0,
-    title: args.title || args.description || args.category || "Transaction",
-    category: args.category || "",
+    title,
+    category,
     walletName: args.walletName || "",
     walletId: args.walletId || null,
-    date: args.date || new Date().toISOString().split("T")[0],
+    targetWalletName: args.targetWalletName,
+    targetWalletId: args.targetWalletId || null,
+    date: safeTransactionDate(args.date),
     receiptUrl: args.receiptUrl || null,
   };
 }
 
 function extractTransactionFromReply(reply: string): PendingTransaction | null {
   if (!reply) return null;
-  if (!/suggestTransaction|confirm_transaction|"transaction"|"action"/i.test(reply)) return null;
+  if (!/suggestTransaction|suggestTransfer|confirm_transaction|"transaction"|"action"/i.test(reply)) return null;
   const candidates: string[] = [];
   const codeMatch = reply.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
   if (codeMatch) candidates.push(codeMatch[1]);
@@ -232,9 +203,22 @@ function extractTransactionFromReply(reply: string): PendingTransaction | null {
   for (const c of candidates) {
     try {
       const parsed = JSON.parse(c);
-      if (parsed.name === "suggestTransaction") {
+      if (parsed.name === "suggestTransaction" || parsed.name === "suggestTransfer") {
         const args = parsed.arguments || parsed.parameters || parsed;
-        if (args && typeof args === "object" && !Array.isArray(args)) return normalizeTransaction(args);
+        if (args && typeof args === "object" && !Array.isArray(args)) {
+          if (parsed.name === "suggestTransfer") {
+            return normalizeTransaction({
+              type: "transfer",
+              amount: args.amount,
+              title: args.title,
+              category: "Transfer",
+              walletName: args.sourceWalletName,
+              targetWalletName: args.targetWalletName,
+              date: args.date
+            });
+          }
+          return normalizeTransaction(args);
+        }
       }
       if (parsed.action === "confirm_transaction" && parsed.transaction) {
         return normalizeTransaction(parsed.transaction);
@@ -265,11 +249,6 @@ async function resolveWalletName(name: string): Promise<string> {
   return name;
 }
 
-function looksLikeConfirmation(reply: string): boolean {
-  if (!reply) return false;
-  return /Rp\s?[\d.,]+/i.test(reply) || /konfirmasi/i.test(reply) || /catat/i.test(reply) || /dari\s+\S+/i.test(reply);
-}
-
 function isScanIntent(text: string): boolean {
   const t = text.toLowerCase().trim();
   if (!/\b(scan|pindai|struk|receipt|upload)\b/i.test(t)) return false;
@@ -277,10 +256,10 @@ function isScanIntent(text: string): boolean {
 }
 
 function friendlyError(msg: string): string {
-  if (!msg) return "Terjadi kesalahan. Coba lagi.";
-  if (/rate limit/i.test(msg)) return "⚠️ Provider AI lagi sibuk (rate limit). Tunggu sebentar lalu coba lagi.";
-  if (/bad request/i.test(msg)) return "⚠️ AI gagal memproses permintaan. Coba kalimat yang lebih jelas.";
-  if (/api key/i.test(msg)) return "⚠️ API key AI bermasalah. Cek konfigurasi di server.";
+  if (!msg) return "Something went wrong. Try again.";
+  if (/rate limit/i.test(msg)) return "⚠️ The AI provider is busy (rate limit). Wait a moment and try again.";
+  if (/bad request/i.test(msg)) return "⚠️ AI failed to process the request. Try a clearer sentence.";
+  if (/api key/i.test(msg)) return "⚠️ The AI API key has an issue. Check the server configuration.";
   return msg;
 }
 
@@ -340,13 +319,17 @@ function buildTransactionFromReceipt(message: string, rc: ReceiptContextData | n
   const text = message.trim();
   if (!text) return null;
   const lower = text.toLowerCase();
+  const isAll = isReceiptConfirmation(lower);
+
+  const ownAmount = findAmount(text);
+  if (!isAll && ownAmount && ownAmount.value >= 1000) return null;
 
   if (/\b(berapa|what|how|why|kapan|apakah|mana|hitung|cek|lihat|rekap|info)\b/i.test(lower) || text.includes("?")) return null;
 
   const messageWords = lower.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3);
 
   let selected: { name: string; price: number }[];
-  if (isReceiptConfirmation(lower)) {
+  if (isAll) {
     selected = rc.items.map((i) => ({ name: String(i.name || "Item"), price: Number(i.price) || 0 }));
   } else {
     selected = rc.items
@@ -355,19 +338,20 @@ function buildTransactionFromReceipt(message: string, rc: ReceiptContextData | n
   }
   if (selected.length === 0) return null;
 
-  const amount = selected.reduce((s, i) => s + i.price, 0);
+  const amount = isAll && rc.total && rc.total > 0 ? rc.total : selected.reduce((s, i) => s + i.price, 0);
   if (!amount) return null;
 
   const walletName = extractWalletFromText(text) || "";
+  const title = selected.map((i) => i.name).join(", ") || rc.store || "Receipt";
 
   return {
     type: "expense",
     amount,
-    title: selected.map((i) => i.name).join(", ") || rc.store || "Receipt",
-    category: "",
+    title,
+    category: inferCategory("expense", title),
     walletName,
     walletId: null,
-    date: rc.date || new Date().toISOString().split("T")[0],
+    date: getLocalDateKey(),
     receiptUrl: rc.imageUrl || null,
   };
 }
@@ -383,11 +367,13 @@ export default function SavageAiPage() {
   const [ollamaStatus, setOllamaStatus] = useState<"checking" | "online" | "offline">("checking");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [langMode, setLangMode] = useState<"AUTO" | "INDONESIA" | "ENGLISH">("AUTO");
 
   const [pendingTransaction, setPendingTransaction] = useState<PendingTransaction | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showReceiptUpload, setShowReceiptUpload] = useState(false);
   const [receiptContext, setReceiptContext] = useState<any>(null);
+  const receiptContextRef = useRef<any>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
@@ -428,6 +414,19 @@ export default function SavageAiPage() {
   }, [messages, isHydrated, userId, chatHistoryKey]);
 
   useEffect(() => {
+    if (!isHydrated || !userId) return;
+    try {
+      const saved = localStorage.getItem(`savage_${userId}_lang`);
+      if (saved === "INDONESIA" || saved === "ENGLISH" || saved === "AUTO") setLangMode(saved);
+    } catch {}
+  }, [isHydrated, userId]);
+
+  useEffect(() => {
+    if (!isHydrated || !userId) return;
+    try { localStorage.setItem(`savage_${userId}_lang`, langMode); } catch {}
+  }, [langMode, isHydrated, userId]);
+
+  useEffect(() => {
     if (!isHydrated) return;
     setOllamaStatus("checking");
     fetch("/api/ai/chat", {
@@ -450,13 +449,15 @@ export default function SavageAiPage() {
     setShowSuggestions(input.startsWith("/"));
   }, [input]);
 
+  const cleanReply = (t: string) => (t || "").replace(/\*/g, "").replace(/_/g, "");
+
   const sendMessage = async (text: string, receiptUrl?: string | null, rc?: any) => {
     if (!text.trim() || isLoading) return;
     const userMsg: Message = { id: Date.now().toString(), role: "user", content: text, timestamp: new Date() };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
     setIsLoading(true);
-    const rcData = rc || receiptContext;
+    const rcData = rc || receiptContextRef.current || receiptContext;
     const history = messages.map(m => ({ role: m.role, content: m.content }));
     try {
       const res = await fetch("/api/ai/chat", {
@@ -464,43 +465,33 @@ export default function SavageAiPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text, history,
+          lang: langMode === "AUTO" ? undefined : langMode,
           receiptUrl: receiptUrl || undefined,
           receiptContext: rcData
         })
       });
       const data = await res.json();
       if (!res.ok) {
-        const errorMsg = data.error ? friendlyError(String(data.error)) : (data.reply || "Terjadi kesalahan. Coba lagi.");
-        setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: "assistant", content: errorMsg, timestamp: new Date() }]);
+        const errorMsg = data.error ? friendlyError(String(data.error)) : (data.reply || "Something went wrong. Try again.");
+        setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: "assistant", content: cleanReply(errorMsg), timestamp: new Date() }]);
         return;
       }
 
       let pendingTx: PendingTransaction | null = null;
       let openModal = false;
 
-      const apiTx: PendingTransaction | null = data.transaction || extractTransactionFromReply(data.reply || "");
-      if (apiTx) {
-        pendingTx = apiTx;
+      const fromReceipt = rcData ? buildTransactionFromReceipt(text, rcData) : null;
+      if (fromReceipt) {
+        if (fromReceipt.walletName) fromReceipt.walletName = await resolveWalletName(fromReceipt.walletName);
+        pendingTx = fromReceipt;
         openModal = true;
       }
 
       if (!pendingTx) {
-        const fromReceipt = buildTransactionFromReceipt(text, rcData);
-        if (fromReceipt) {
-          if (fromReceipt.walletName) fromReceipt.walletName = await resolveWalletName(fromReceipt.walletName);
-          pendingTx = fromReceipt;
+        const apiTx: PendingTransaction | null = data.transaction || extractTransactionFromReply(data.reply || "");
+        if (apiTx) {
+          pendingTx = apiTx;
           openModal = true;
-        }
-      }
-
-      if (!pendingTx) {
-        const fromUser = buildTransactionFromMessage(text);
-        if (fromUser) {
-          if (fromUser.walletName) fromUser.walletName = await resolveWalletName(fromUser.walletName);
-          if (fromUser.walletName || looksLikeConfirmation(data.reply || "")) {
-            pendingTx = fromUser;
-            openModal = true;
-          }
         }
       }
 
@@ -508,7 +499,7 @@ export default function SavageAiPage() {
         pendingTx.receiptUrl = receiptUrl;
       }
 
-      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: "assistant", content: data.reply || "...", timestamp: new Date() }]);
+      setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), role: "assistant", content: cleanReply(data.reply || "..."), timestamp: new Date() }]);
 
       if (openModal && pendingTx) {
         setPendingTransaction(pendingTx);
@@ -528,6 +519,7 @@ export default function SavageAiPage() {
     setShowConfirmModal(false);
     setShowReceiptUpload(false);
     setReceiptContext(null);
+    receiptContextRef.current = null;
     setShowHelp(false);
     if (chatContainerRef.current) chatContainerRef.current.scrollTop = 0;
     try {
@@ -613,7 +605,7 @@ export default function SavageAiPage() {
   const handleCommandClick = (c: Command) => {
     setShowHelp(false);
     if (c.id === "record") {
-      sendMessage("Gw mau input transaksi");
+      sendMessage("I want to record a transaction");
       return;
     }
     if (/\bscan\b/i.test(c.example || "") || /\bstruk\b/i.test(c.example || "")) {
@@ -635,16 +627,20 @@ export default function SavageAiPage() {
     const storeName = receiptData?.store || "";
     const totalAmount = receiptData?.total || 0;
     const receiptMsg = items.length > 0
-      ? `Upload struk berhasil!\n${storeName ? `🏪 ${storeName}\n` : ""}${itemList ? `\n${itemList}\n` : ""}${totalAmount ? `\n💰 Total: Rp ${totalAmount.toLocaleString("id-ID")}` : ""}\n\nSekarang bilang ke gw, lo beli apa aja dan bayar pake apa?`
-      : "Upload struk berhasil, tapi gw gagal baca itemnya. Coba foto ulang lebih jelas, atau ketik manual: `record [item] [harga]`.";
+      ? `Receipt uploaded successfully!\n${storeName ? `🏪 ${storeName}\n` : ""}${itemList ? `\n${itemList}\n` : ""}${totalAmount ? `\n💰 Total: Rp ${totalAmount.toLocaleString("id-ID")}` : ""}\n\nNow tell me which items you bought and which wallet to use.`
+      : "Receipt uploaded, but I couldn't read the items. Try a clearer photo, or type manually: `record [item] [price]`.";
     setMessages(prev => [...prev, { id: Date.now().toString(), role: "assistant", content: receiptMsg, timestamp: new Date() }]);
-    setReceiptContext({ items: items, store: storeName, total: totalAmount, date: receiptData?.date || "", imageUrl });
+    const nextContext = { items: items, store: storeName, total: totalAmount, date: receiptData?.date || "", imageUrl };
+    receiptContextRef.current = nextContext;
+    setReceiptContext(nextContext);
   };
 
   const handleTransactionSaved = () => {
-    setMessages(prev => [...prev, { id: (Date.now() + 2).toString(), role: "assistant", content: "Transaksi udah dicatet! ✅", timestamp: new Date() }]);
+    setMessages(prev => [...prev, { id: (Date.now() + 2).toString(), role: "assistant", content: "Transaction recorded! ✅", timestamp: new Date() }]);
     setPendingTransaction(null);
     setReceiptContext(null);
+    receiptContextRef.current = null;
+    notifyDataUpdated();
   };
 
   const formatTime = (date: string | number | Date) => {
@@ -696,6 +692,26 @@ export default function SavageAiPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <div className="flex items-center gap-0.5 p-1 rounded-full bg-white/[0.03] border border-white/[0.08]">
+              {([
+                { key: "AUTO", label: "Auto" },
+                { key: "INDONESIA", label: "ID" },
+                { key: "ENGLISH", label: "EN" },
+              ] as const).map(o => (
+                <button
+                  key={o.key}
+                  type="button"
+                  onClick={() => setLangMode(o.key)}
+                  title={o.key === "AUTO" ? "Auto: follow your language" : o.key === "INDONESIA" ? "Always reply in Indonesian" : "Always reply in English"}
+                  className={cn(
+                    "px-2.5 py-1 rounded-full text-[8px] font-mono uppercase tracking-widest transition-all",
+                    langMode === o.key ? "bg-white text-black" : "text-zinc-500 hover:text-white"
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
             <button
               onClick={() => setShowHelp(true)}
               className="p-2.5 rounded-full bg-white/[0.03] border border-white/[0.08] hover:bg-white/[0.06] hover:border-white/[0.12] transition-all text-zinc-500 hover:text-zinc-200"
@@ -757,7 +773,7 @@ export default function SavageAiPage() {
                         transition={{ duration: 0.6, delay: 0.15 }}
                         className="text-zinc-400 text-sm md:text-[15px] max-w-md font-light leading-relaxed"
                       >
-                        Catat transaksi, pantau saldo, scan struk — terus dibakar habis buat tiap belanja impulsif. Tanya apa aja, no filter.
+                        Track transactions, monitor balances, scan receipts — then get roasted for every impulse buy. Ask anything, no filter.
                       </motion.p>
 
                       {/* CTA */}
@@ -809,24 +825,24 @@ export default function SavageAiPage() {
                               <span className="text-zinc-200">−79k</span>
                             </div>
                             <div className="flex items-center justify-between text-xs">
-                              <span className="text-zinc-400">Gaji masuk</span>
+                              <span className="text-zinc-400">Salary in</span>
                               <span className="text-white font-medium">+5.2jt</span>
                             </div>
                           </div>
                           <div className="border-t border-dashed border-white/[0.1] pt-3 flex items-center justify-between">
-                            <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-500">Saldo Bersih</span>
+                            <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-500">Net Balance</span>
                             <span className="text-lg font-serif text-white">4.6jt</span>
                           </div>
                           <div className="mt-3 rounded-lg border border-white/[0.08] bg-white/[0.03] py-2 text-center">
-                            <span className="text-[8px] font-mono uppercase tracking-[0.35em] text-zinc-500">— Ditabrak Savage —</span>
+                            <span className="text-[8px] font-mono uppercase tracking-[0.35em] text-zinc-500">— Ran Over by Savage —</span>
                           </div>
                         </div>
                         <div className="absolute -right-6 -top-4 rotate-3 rounded-xl border border-white/[0.1] bg-[#0d0d0d] px-3 py-2 shadow-2xl">
-                          <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500">Belanja impulsif</span>
+                          <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500">Impulse spending</span>
                           <span className="block text-sm font-medium text-white mt-0.5">−480.5k</span>
                         </div>
                         <div className="absolute -left-8 -bottom-5 -rotate-2 rounded-xl border border-white/[0.1] bg-[#0d0d0d] px-3 py-2 shadow-2xl">
-                          <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500">Gaji masuk</span>
+                          <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500">Salary in</span>
                           <span className="block text-sm font-medium text-white mt-0.5">+5.2jt</span>
                         </div>
                       </motion.div>
@@ -982,7 +998,7 @@ export default function SavageAiPage() {
                     type="button"
                     onClick={() => setShowNewChatConfirm(true)}
                     disabled={isLoading}
-                    title="Mulai chat baru"
+                    title="Start a new chat"
                     className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 border border-white/[0.08] hover:text-white hover:bg-white/[0.06] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <RotateCcw size={14} />
@@ -1004,7 +1020,7 @@ export default function SavageAiPage() {
                       onClick={() => setShowReceiptUpload(true)}
                       disabled={isLoading}
                       className="p-2 rounded-full text-zinc-500 hover:text-white hover:bg-white/[0.06] transition-all disabled:opacity-40"
-                      title="Upload struk"
+                      title="Upload receipt"
                     >
                       <Camera size={14} />
                     </button>
@@ -1082,7 +1098,7 @@ export default function SavageAiPage() {
                   </div>
                   <div>
                     <h2 className="text-sm font-serif text-zinc-100 tracking-wide">Commands</h2>
-                    <p className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">Semua yang bisa Savage AI lakuin</p>
+                    <p className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">Everything Savage AI can do</p>
                   </div>
                 </div>
                 <button onClick={() => setShowHelp(false)} className="p-1.5 rounded-full bg-white/[0.04] border border-white/[0.06] text-zinc-500 hover:text-zinc-200 transition-colors">
@@ -1141,12 +1157,12 @@ export default function SavageAiPage() {
 
                 <div>
                   <h2 className="text-xl font-serif tracking-tight text-white">
-                    Mulai Chat Baru?
+                    Start a New Chat?
                   </h2>
                   <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed max-w-[260px]">
-                    Chat history lo{" "}
-                    <span className="text-white font-medium">bakal dihapus permanen</span>.
-                    Yakin mau mulai dari nol?
+                    Your chat history will be{" "}
+                    <span className="text-white font-medium">permanently deleted</span>.
+                    Are you sure you want to start fresh?
                   </p>
                 </div>
 
@@ -1155,14 +1171,14 @@ export default function SavageAiPage() {
                     onClick={() => setShowNewChatConfirm(false)}
                     className="flex-1 py-3 rounded-full text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400 border border-white/[0.1] hover:text-white hover:border-white/20 active:scale-[0.98] transition-all"
                   >
-                    Batal
+                    Cancel
                   </button>
                   <button
                     onClick={() => { setShowNewChatConfirm(false); handleNewChat(); }}
                     className="flex-1 py-3 rounded-full text-[10px] font-bold uppercase tracking-[0.2em] text-black bg-white hover:bg-zinc-200 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw size={12} />
-                    Mulai
+                    Start
                   </button>
                 </div>
               </div>
@@ -1173,7 +1189,7 @@ export default function SavageAiPage() {
 
       <TransactionConfirmModal
         isOpen={showConfirmModal}
-        onClose={() => { setShowConfirmModal(false); setPendingTransaction(null); }}
+        onClose={() => { setShowConfirmModal(false); setPendingTransaction(null); setReceiptContext(null); receiptContextRef.current = null; }}
         onSaved={handleTransactionSaved}
         transaction={pendingTransaction}
       />

@@ -195,11 +195,11 @@ export function WalletModal({ isOpen, onClose, onSaved, editingWallet }: WalletM
         onClose();
       } else {
         const err = await res.json().catch(() => null);
-        alert(err?.message || "Gagal menyimpan dompet. Coba lagi.");
+        alert(err?.message || "Failed to save wallet. Try again.");
       }
     } catch (error) {
       console.error("Failed to save wallet:", error);
-      alert("Gagal menyimpan dompet. Coba lagi.");
+      alert("Failed to save wallet. Try again.");
     } finally {
       setIsSubmitting(false);
     }

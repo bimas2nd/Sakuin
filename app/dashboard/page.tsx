@@ -10,7 +10,7 @@ import { useDataUpdated } from "@/components/quick-add-provider";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Wallet, Flame, Plus, Bell, Search, ArrowUpRight, ArrowDownRight,
-  Briefcase, Activity, X, Edit2, Trash2, Loader2, ArrowRightLeft, Calendar, Info
+  Briefcase, Activity, X, Edit2, Trash2, Loader2, ArrowRightLeft, Calendar, Info, ChevronRight
 } from "lucide-react";
 import { cn, getLocalDateKey } from "@/lib/utils";
 
@@ -37,6 +37,7 @@ export default function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(4);
   const [selectedTx, setSelectedTx] = useState<any>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const fetchData = async () => {
     try {
@@ -243,6 +244,13 @@ export default function DashboardPage() {
     );
   });
 
+  const selectedDayExpenses = useMemo(() => {
+    if (!selectedDay) return [];
+    return transactions.filter(tx =>
+      tx.type === 'expense' && tx.date && getLocalDateKey(new Date(tx.date)) === selectedDay
+    );
+  }, [selectedDay, transactions]);
+
   return (
     <div className="flex h-screen w-full bg-[#050505] text-white overflow-hidden font-sans relative flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
       
@@ -285,14 +293,15 @@ export default function DashboardPage() {
           
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="p-7 rounded-3xl bg-gradient-to-br from-[#0a0a0a] via-[#0a0a0a] to-[#080808] border border-white/5 relative overflow-hidden flex flex-col justify-between shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-              <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/[0.03] blur-[80px] pointer-events-none rounded-full z-0" />
+              <div className="absolute inset-0 pointer-events-none opacity-60" style={{ backgroundImage: "radial-gradient(rgba(255,255,255,0.04) 1px, transparent 1px)", backgroundSize: "18px 18px" }} />
+              <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/[0.05] blur-[80px] pointer-events-none rounded-full z-0" />
               <div className="flex justify-between items-start mb-6 relative z-10">
                 <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500">Net Worth</span>
                 <Wallet size={14} className="text-zinc-600" />
               </div>
               <div className="relative z-10">
                 <div className="flex items-center justify-between gap-4 mb-4">
-                  <h2 className={cn("text-2xl md:text-3xl lg:text-4xl font-serif tracking-tight", totalBalance < 0 ? "text-red-400" : "text-white")}>
+                  <h2 className={cn("text-3xl md:text-4xl lg:text-4xl font-serif tracking-tight", totalBalance < 0 ? "text-red-400" : "text-white drop-shadow-[0_0_24px_rgba(16,185,129,0.2)]")}>
                     {formatRupiah(totalBalance)}
                   </h2>
                   {totalAssetOnly + totalDebtOnly > 0 && (() => {
@@ -358,15 +367,23 @@ export default function DashboardPage() {
                 <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-zinc-500">Health Score</span>
                 <Activity size={14} className="text-zinc-600" />
               </div>
-              <p className="text-[10px] font-mono text-zinc-600 mb-5 relative z-10">Skor kesehatan keuangan lo &middot; 0&ndash;100</p>
+              <p className="text-[10px] font-mono text-zinc-600 mb-5 relative z-10">Your financial health score &middot; 0&ndash;100</p>
 
               <div className="flex items-center gap-5 relative z-10">
                 <div className="relative w-20 h-20 shrink-0">
-                  <svg className="w-20 h-20 -rotate-90" viewBox="0 0 36 36">
+                  <svg className={cn("w-20 h-20 -rotate-90", healthScore.color)} style={{ filter: "drop-shadow(0 0 5px currentColor)" }} viewBox="0 0 36 36">
                     <circle cx="18" cy="18" r="15.5" fill="none" stroke="white" strokeOpacity="0.05" strokeWidth="3" />
-                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeOpacity="0.8" strokeWidth="3"
+                    {healthScore.score !== null && (
+                      <defs>
+                        <linearGradient id="healthGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor={healthScore.score >= 60 ? "#34d399" : healthScore.score >= 40 ? "#fbbf24" : "#f87171"} />
+                          <stop offset="100%" stopColor={healthScore.score >= 80 ? "#10b981" : healthScore.score >= 60 ? "#38bdf8" : healthScore.score >= 40 ? "#f59e0b" : "#ef4444"} />
+                        </linearGradient>
+                      </defs>
+                    )}
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke={healthScore.score === null ? "currentColor" : "url(#healthGrad)"} strokeOpacity="0.85" strokeWidth="3"
                       strokeDasharray={`${((healthScore.score ?? 0) / 100) * 97.4} ${(1 - (healthScore.score ?? 0) / 100) * 97.4}`}
-                      strokeLinecap="round" className={healthScore.color} />
+                      strokeLinecap="round" />
                   </svg>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className={`text-lg font-serif font-bold ${healthScore.color}`}>{healthScore.score ?? "—"}</span>
@@ -375,19 +392,19 @@ export default function DashboardPage() {
                 <div className="flex flex-col gap-2 min-w-0">
                   <span className={`text-[10px] font-mono font-bold px-2 py-1 rounded-md border w-fit ${healthScore.bg}`}>{healthScore.label}</span>
                   {healthScore.score === null ? (
-                    <span className="text-[10px] font-mono text-zinc-500 leading-relaxed">Belum ada data. Catat transaksi dulu biar skor lo keluar.</span>
+                    <span className="text-[10px] font-mono text-zinc-500 leading-relaxed">No data yet. Track transactions to unlock your score.</span>
                   ) : (
                     <span className={cn("text-[10px] md:text-[11px] font-mono leading-relaxed", 
                       healthScore.score >= 80 ? "text-emerald-400" :
                       healthScore.score >= 60 ? "text-sky-400" :
                       healthScore.score >= 40 ? "text-amber-400" : "text-red-400")}>
                       {healthScore.score >= 80
-                        ? "Keuangan lo sehat! Tabungan, pengeluaran, dan utang terkontrol."
+                        ? "Your finances are healthy! Savings, spending, and debt are under control."
                         : healthScore.score >= 60
-                          ? "Cukup sehat. Naikin tabungan atau kurangi utang biar makin ideal."
+                          ? "Pretty solid. Boost savings or cut debt to get closer to ideal."
                           : healthScore.score >= 40
-                            ? "Perlu perhatian. Utang & pengeluaran mulai membebani pemasukan."
-                            : "Perlu perbaikan serius. Prioritas: nutup utang & bangun dana darurat."}
+                            ? "Needs attention. Debt & spending are starting to weigh on income."
+                            : "Needs serious work. Priority: pay down debt & build an emergency fund."}
                     </span>
                   )}
                 </div>
@@ -396,17 +413,20 @@ export default function DashboardPage() {
               <div className="w-full h-px bg-white/5 my-5 relative z-10" />
               <div className="grid grid-cols-2 gap-2 relative z-10">
                 {[
-                  { label: 'Tabungan', value: healthScore.savingsRate === '—' ? '—' : `${healthScore.savingsRate}%`, hint: 'dari pemasukan' },
-                  { label: 'Dana Darurat', value: healthScore.runway === '—' ? '—' : healthScore.runway === '∞' ? 'Lama' : `${healthScore.runway.replace('d', '')} hari`, hint: 'bisa bertahan' },
-                  { label: 'Beban Utang', value: healthScore.debtRatio === '—' ? '—' : `${healthScore.debtRatio}%`, hint: 'dari total aset' },
-                  { label: 'Pemasukan', value: healthScore.ieRatio === '—' ? '—' : `${healthScore.ieRatio}x`, hint: 'vs pengeluaran' },
+                  { label: 'Savings', value: healthScore.savingsRate === '—' ? '—' : `${healthScore.savingsRate}%`, hint: 'of income', pct: healthScore.savingsRate === '—' ? 0 : Math.max(0, Math.min(parseFloat(healthScore.savingsRate) || 0, 100)), bar: 'bg-emerald-500/70' },
+                  { label: 'Emergency Fund', value: healthScore.runway === '—' ? '—' : healthScore.runway === '∞' ? 'Long' : `${healthScore.runway.replace('d', '')} days`, hint: 'can survive', pct: healthScore.runway === '—' || healthScore.runway === '∞' ? 0 : Math.max(0, Math.min(((parseFloat(healthScore.runway) || 0) / 365) * 100, 100)), bar: 'bg-sky-500/70' },
+                  { label: 'Debt Load', value: healthScore.debtRatio === '—' ? '—' : `${healthScore.debtRatio}%`, hint: 'of total assets', pct: healthScore.debtRatio === '—' ? 0 : Math.max(0, Math.min(parseFloat(healthScore.debtRatio) || 0, 100)), bar: 'bg-red-500/70' },
+                  { label: 'Income', value: healthScore.ieRatio === '—' ? '—' : `${healthScore.ieRatio}x`, hint: 'vs expenses', pct: healthScore.ieRatio === '—' ? 0 : Math.max(0, Math.min(((parseFloat(healthScore.ieRatio) || 0) / 3) * 100, 100)), bar: 'bg-amber-500/70' },
                 ].map((item, i) => (
-                  <div key={i} className="rounded-xl bg-white/[0.03] border border-white/5 px-2.5 py-2">
+                  <div key={i} className="rounded-xl bg-white/[0.03] border border-white/5 px-2.5 py-2 hover:border-white/10 transition-colors">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest truncate">{item.label}</span>
                       <span className="text-[11px] font-mono font-bold text-zinc-200 shrink-0">{item.value}</span>
                     </div>
-                    <span className="text-[8px] font-mono text-zinc-600 block truncate">{item.hint}</span>
+                    <div className="w-full h-0.5 bg-white/5 rounded-full overflow-hidden mt-1.5">
+                      <div className={cn("h-full rounded-full", item.bar)} style={{ width: `${item.pct}%` }} />
+                    </div>
+                    <span className="text-[8px] font-mono text-zinc-600 block truncate mt-1">{item.hint}</span>
                   </div>
                 ))}
               </div>
@@ -414,7 +434,7 @@ export default function DashboardPage() {
               <div className="mt-4 pt-3 border-t border-white/5 relative z-10 flex items-start gap-2">
                 <Info size={11} className="text-zinc-500 mt-0.5 shrink-0" />
                 <p className="text-[9px] font-mono text-zinc-500 leading-relaxed">
-                  Skor dihitung dari 4 kebiasaan lo: tabungan, dana darurat, utang, dan pemasukan vs pengeluaran.
+                  Score is based on 4 habits: savings, emergency fund, debt, and income vs expenses.
                 </p>
               </div>
             </div>
@@ -431,7 +451,7 @@ export default function DashboardPage() {
             return (
               <div className="flex overflow-x-auto flex-nowrap md:flex-wrap items-center gap-3 -mx-6 px-6 md:mx-0 md:px-0 pb-1 [&::-webkit-scrollbar]:hidden">
                 {items.map((item, i) => (
-                  <div key={i} className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0a0a0a]/80 border border-white/5 backdrop-blur-xl shrink-0">
+                  <div key={i} className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0a0a0a]/80 border border-white/5 backdrop-blur-xl shrink-0 hover:border-white/10 transition-colors">
                     <item.icon size={12} className="text-zinc-500 shrink-0" />
                     <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">{item.label}</span>
                     <span className="text-xs font-mono font-bold text-zinc-300">{item.value}</span>
@@ -506,7 +526,7 @@ export default function DashboardPage() {
                       <React.Fragment key={tx.id}>
                       <div 
                         onClick={() => { if (window.innerWidth >= 768) { handleEditClick(tx); } else { setSelectedTx(tx); } }}
-                        className="relative flex items-center justify-between py-4 px-1 hover:bg-white/[0.02] transition-all group shrink-0 cursor-pointer"
+                        className="relative flex items-center justify-between py-4 px-1 hover:bg-white/[0.03] hover:rounded-xl transition-all group shrink-0 cursor-pointer"
                       >
                         
                         <div className="flex items-center gap-3 md:gap-4 min-w-0 flex-1">
@@ -525,6 +545,7 @@ export default function DashboardPage() {
                           <span className={cn("text-sm font-mono shrink-0 md:group-hover:-translate-x-[90px] transition-transform duration-300", tx.type === 'income' ? "text-emerald-400" : tx.type === 'transfer' ? "text-blue-400" : "text-zinc-300")}>
                             {tx.type === 'income' ? "+" : tx.type === 'transfer' ? "" : "-"} {formatRupiah(tx.amount)}
                           </span>
+                          <ChevronRight size={14} className="md:hidden text-zinc-600 shrink-0 -mr-1" />
                           
                           <div className="hidden md:flex items-center gap-1.5 opacity-0 translate-x-4 group-hover:translate-x-0 group-hover:opacity-100 transition-all duration-300">
                             <button onClick={(e) => { e.stopPropagation(); handleEditClick(tx); }} className="p-2.5 rounded-xl bg-zinc-900 border border-white/5 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors shadow-lg">
@@ -570,8 +591,8 @@ export default function DashboardPage() {
                       <span className="text-emerald-400 block">In: {formatRupiah(d.in)}</span>
                       <span className="text-red-400 block">Out: {formatRupiah(d.out)}</span>
                     </div>
-                    <div className="w-full bg-red-500/20 rounded-sm transition-all group-hover:bg-red-500/70" style={{ height: `${(d.out / maxChartValue) * 100}%` }} />
-                    <div className="w-full bg-emerald-500/20 rounded-sm transition-all group-hover:bg-emerald-500/70" style={{ height: `${(d.in / maxChartValue) * 100}%` }} />
+                    <div className="w-full bg-gradient-to-t from-red-500/45 to-red-500/5 rounded-t-sm transition-all group-hover:from-red-500/80 group-hover:to-red-500/20 min-h-[3px]" style={{ height: `${(d.out / maxChartValue) * 100}%` }} />
+                    <div className="w-full bg-gradient-to-t from-emerald-500/45 to-emerald-500/5 rounded-t-sm transition-all group-hover:from-emerald-500/80 group-hover:to-emerald-500/20 min-h-[3px]" style={{ height: `${(d.in / maxChartValue) * 100}%` }} />
                   </div>
                 ))}
               </div>
@@ -625,8 +646,12 @@ export default function DashboardPage() {
                           {week.map((day) => (
                             <div key={day.date} className="group relative">
                               <div
+                                onClick={() => setSelectedDay(day.date)}
+                                role="button"
+                                aria-label={`View expenses for ${day.date}`}
                                 className={cn(
-                                  "aspect-square rounded-lg border transition-all flex items-center justify-center cursor-default",
+                                  "aspect-square rounded-lg border transition-all flex items-center justify-center cursor-pointer hover:ring-1 hover:ring-white/20 active:scale-95",
+                                  day.date === getLocalDateKey(new Date()) && "ring-1 ring-white/40",
                                   day.amount > 0
                                     ? day.intensity >= 0.75 ? "bg-emerald-500/40 border-emerald-500/30 shadow-[0_0_6px_rgba(16,185,129,0.2)]" :
                                       day.intensity >= 0.5 ? "bg-emerald-500/25 border-emerald-500/20" :
@@ -670,6 +695,84 @@ export default function DashboardPage() {
         </div>
       </main>
       </div>
+
+      <AnimatePresence>
+        {selectedDay && (() => {
+          const dayTx = selectedDayExpenses;
+          const total = dayTx.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const dateLabel = new Date(selectedDay + "T00:00:00").toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+          return (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                onClick={() => setSelectedDay(null)}
+                className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[80]"
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 30, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 30, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                className="fixed inset-0 z-[81] flex items-end md:items-center justify-center p-0 md:p-6 pointer-events-none"
+              >
+                <div className="pointer-events-auto w-full max-w-md bg-[#0a0a0a] border border-white/10 rounded-t-3xl md:rounded-3xl shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden max-h-[80vh] flex flex-col">
+                  <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-white/5 shrink-0">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-zinc-500">Day Details</span>
+                      <h3 className="text-base font-serif text-white">{dateLabel}</h3>
+                    </div>
+                    <button onClick={() => setSelectedDay(null)} className="p-2 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 transition-all shrink-0">
+                      <X size={16} className="text-zinc-400" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 shrink-0">
+                    <span className="text-[9px] font-mono uppercase tracking-widest text-zinc-500">Total Expense</span>
+                    <span className="text-lg font-serif text-red-400">{formatRupiah(total)}</span>
+                  </div>
+
+                  {dayTx.length === 0 ? (
+                    <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 py-12">
+                      <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center">
+                        <Calendar size={18} className="text-zinc-600" />
+                      </div>
+                      <p className="text-[10px] font-mono text-zinc-600 uppercase tracking-widest">No expenses on this day</p>
+                    </div>
+                  ) : (
+                    <div className="flex-1 overflow-y-auto px-3 py-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                      {dayTx.map((tx: any, idx: number) => (
+                        <React.Fragment key={tx.id}>
+                          <div className="flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-white/[0.03] transition-colors">
+                            <div className="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/10 flex items-center justify-center text-red-400 shrink-0">
+                              <Activity size={15} />
+                            </div>
+                            <div className="flex flex-col min-w-0 flex-1 gap-0.5">
+                              <span className="text-sm font-medium text-zinc-200 truncate">{tx.title}</span>
+                              <span className="text-[10px] font-mono text-zinc-600 truncate">{tx.category || 'Expense'} &middot; {tx.wallet?.name || 'Wallet'}</span>
+                            </div>
+                            <span className="text-sm font-mono text-red-400 shrink-0">- {formatRupiah(tx.amount)}</span>
+                          </div>
+                          {idx < dayTx.length - 1 && (
+                            <div className="w-full h-px bg-white/[0.03]" />
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="px-6 py-4 border-t border-white/5 flex items-center justify-between shrink-0">
+                    <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">{dayTx.length} expense{dayTx.length === 1 ? "" : "s"}</span>
+                    <span className="text-[9px] font-mono text-zinc-600 uppercase tracking-widest">Tap outside to close</span>
+                  </div>
+                </div>
+              </motion.div>
+            </>
+          );
+        })()}
+      </AnimatePresence>
 
       <TransactionModal
         isOpen={isModalOpen}

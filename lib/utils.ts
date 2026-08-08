@@ -11,3 +11,27 @@ export function getLocalDateKey(d: Date = new Date()): string {
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+
+export function getLocalMonthKey(d: Date = new Date()): string {
+  return getLocalDateKey(d).slice(0, 7);
+}
+
+export function getLocalWeekKey(d: Date = new Date()): string {
+  const c = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  c.setDate(c.getDate() + 3 - (c.getDay() + 6) % 7);
+  const week1 = new Date(c.getFullYear(), 0, 4);
+  const weekNum = 1 + Math.round(((c.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+  return `${c.getFullYear()}-W${String(weekNum).padStart(2, "0")}`;
+}
+
+export function safeTransactionDate(raw?: string | null): string {
+  if (!raw) return getLocalDateKey();
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return getLocalDateKey();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const maxFuture = new Date(today);
+  maxFuture.setDate(maxFuture.getDate() + 1);
+  if (d.getTime() > maxFuture.getTime()) return getLocalDateKey();
+  return getLocalDateKey(d);
+}
