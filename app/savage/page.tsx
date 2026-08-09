@@ -480,17 +480,17 @@ export default function SavageAiPage() {
       let pendingTx: PendingTransaction | null = null;
       let openModal = false;
 
-      const fromReceipt = rcData ? buildTransactionFromReceipt(text, rcData) : null;
-      if (fromReceipt) {
-        if (fromReceipt.walletName) fromReceipt.walletName = await resolveWalletName(fromReceipt.walletName);
-        pendingTx = fromReceipt;
+      const apiTx: PendingTransaction | null = data.transaction || extractTransactionFromReply(data.reply || "");
+      if (apiTx) {
+        pendingTx = apiTx;
         openModal = true;
       }
 
       if (!pendingTx) {
-        const apiTx: PendingTransaction | null = data.transaction || extractTransactionFromReply(data.reply || "");
-        if (apiTx) {
-          pendingTx = apiTx;
+        const fromReceipt = rcData ? buildTransactionFromReceipt(text, rcData) : null;
+        if (fromReceipt) {
+          if (fromReceipt.walletName) fromReceipt.walletName = await resolveWalletName(fromReceipt.walletName);
+          pendingTx = fromReceipt;
           openModal = true;
         }
       }
