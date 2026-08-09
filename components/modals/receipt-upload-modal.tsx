@@ -63,18 +63,41 @@ export function ReceiptUploadModal({
     setMode("preview");
   };
 
-  const captureFromCamera = useCallback(() => {
-    const imageSrc = webcamRef.current?.getScreenshot();
-    if (!imageSrc) return;
+  const dataUrlToFile = (dataUrl: string) => {
+    const [head, body] = dataUrl.split(",");
+    const mime = head.match(/:(.*?);/)?.[1] || "image/jpeg";
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], `receipt-${Date.now()}.jpg`, { type: mime });
+  };
 
-    fetch(imageSrc)
-      .then(res => res.blob())
-      .then(blob => {
-        const f = new File([blob], `receipt-${Date.now()}.jpg`, { type: "image/jpeg" });
-        setFile(f);
-        setPreview(imageSrc);
+  const captureFromCamera = useCallback(() => {
+    const shot = webcamRef.current?.getScreenshot();
+    if (shot) {
+      setFile(dataUrlToFile(shot));
+      setPreview(shot);
+      setMode("preview");
+      return;
+    }
+
+    const video = webcamRef.current?.video;
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = canvas.toDataURL("image/jpeg", 0.8);
+        setFile(dataUrlToFile(frame));
+        setPreview(frame);
         setMode("preview");
-      });
+        return;
+      }
+    }
+
+    alert("Camera isn't ready yet. Wait a second, then tap Take Photo again.");
   }, [webcamRef]);
 
   const handleUpload = async () => {
@@ -197,6 +220,7 @@ export function ReceiptUploadModal({
                       className="w-full h-80 object-cover"
                       onUserMedia={() => { setCameraError(false); setCameraReady(true); }}
                       onUserMediaError={() => setCameraError(true)}
+                      onLoadedMetadata={() => setCameraReady(true)}
                     />
                     <div className="absolute inset-0 border-2 border-dashed border-white/10 rounded-2xl m-4 pointer-events-none flex items-center justify-center">
                       <Scan size={32} className="text-white/5" />
