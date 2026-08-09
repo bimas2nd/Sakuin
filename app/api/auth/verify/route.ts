@@ -7,7 +7,7 @@ export async function POST(req: Request) {
     cleanupExpiredBuckets();
 
     const ip = getClientIp(req);
-    const ipLimit = await rateLimit(`verify:ip:${ip}`, 20, 15 * 60 * 1000);
+    const ipLimit = await rateLimit(`verify:ip:${ip}`, 60, 15 * 60 * 1000);
     if (!ipLimit.ok) {
       return NextResponse.json(
         { message: "Terlalu banyak percobaan. Coba lagi dalam beberapa menit." },
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     const { email, otp } = await req.json();
 
     const emailKey = typeof email === "string" ? email.trim().toLowerCase() : "";
-    const emailLimit = await rateLimit(`verify:email:${emailKey}`, 10, 15 * 60 * 1000);
+    const emailLimit = await rateLimit(`verify:email:${emailKey}`, 20, 15 * 60 * 1000);
     if (!emailLimit.ok) {
       return NextResponse.json(
         { message: "Terlalu banyak percobaan. Coba lagi dalam beberapa menit." },

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   try {
     cleanupExpiredBuckets();
 
-    const rl = await rateLimit(`register:${getClientIp(req)}`, 5, 60 * 1000);
+    const rl = await rateLimit(`register:${getClientIp(req)}`, 10, 60 * 1000);
     if (!rl.ok) {
       return NextResponse.json(
         { message: `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfter} detik.` },
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
 
     // FIX SECURITY: cegah email bombing — maks 3x daftar per email per jam
     const emailKey = email.trim().toLowerCase();
-    const emailRl = await rateLimit(`register:email:${emailKey}`, 3, 60 * 60 * 1000);
+    const emailRl = await rateLimit(`register:email:${emailKey}`, 5, 60 * 60 * 1000);
     if (!emailRl.ok) {
       return NextResponse.json(
         { message: "Terlalu banyak percobaan untuk email ini. Coba lagi nanti." },

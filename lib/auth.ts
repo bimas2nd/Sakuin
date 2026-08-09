@@ -49,11 +49,11 @@ export const authOptions: NextAuthOptions = {
         cleanupExpiredBuckets();
         const identifier = credentials.email.trim().toLowerCase();
 
-        const ipLimit = await rateLimit(`login:ip:${await getLoginIp()}`, 20, 15 * 60 * 1000);
+        const ipLimit = await rateLimit(`login:ip:${await getLoginIp()}`, 60, 15 * 60 * 1000);
         if (!ipLimit.ok) {
           throw new Error("Terlalu banyak percobaan login. Coba lagi dalam beberapa menit.");
         }
-        const idLimit = await rateLimit(`login:id:${identifier}`, 10, 15 * 60 * 1000);
+        const idLimit = await rateLimit(`login:id:${identifier}`, 20, 15 * 60 * 1000);
         if (!idLimit.ok) {
           throw new Error("Terlalu banyak percobaan login untuk akun ini. Coba lagi nanti.");
         }

@@ -11,7 +11,7 @@ const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL || "";
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || "";
 const HAS_REDIS = Boolean(UPSTASH_URL && UPSTASH_TOKEN);
 
-const limitersByWindow = new Map<number, Ratelimit>();
+const limitersByWindow = new Map<string, Ratelimit>();
 let redisClient: Redis | null = null;
 
 function getRedisClient(): Redis | null {
@@ -22,18 +22,19 @@ function getRedisClient(): Redis | null {
   return redisClient;
 }
 
-function getRatelimit(windowMs: number): Ratelimit {
-  const existing = limitersByWindow.get(windowMs);
+function getRatelimit(max: number, windowMs: number): Ratelimit {
+  const cacheKey = `${max}:${windowMs}`;
+  const existing = limitersByWindow.get(cacheKey);
   if (existing) return existing;
   const client = getRedisClient();
   if (!client) throw new Error("Redis not configured");
   const rl = new Ratelimit({
     redis: client,
-    limiter: Ratelimit.slidingWindow(10, `${Math.max(1, Math.round(windowMs / 1000))} s`),
+    limiter: Ratelimit.slidingWindow(max, `${Math.max(1, Math.round(windowMs / 1000))} s`),
     prefix: "sakuin:rl",
     analytics: false,
   });
-  limitersByWindow.set(windowMs, rl);
+  limitersByWindow.set(cacheKey, rl);
   return rl;
 }
 
@@ -44,8 +45,8 @@ export async function rateLimit(
 ): Promise<{ ok: boolean; retryAfter: number }> {
   if (HAS_REDIS) {
     try {
-      const rl = getRatelimit(windowMs);
-      const result = await rl.limit(key, { rate: max });
+      const rl = getRatelimit(max, windowMs);
+      const result = await rl.limit(key);
       return {
         ok: result.success,
         retryAfter: result.success
