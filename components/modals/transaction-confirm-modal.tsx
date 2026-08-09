@@ -160,7 +160,7 @@ export function TransactionConfirmModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ type: "spring", stiffness: 350, damping: 30, mass: 0.8 }}
-            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-full md:h-auto md:max-h-[90vh] bg-[#07070a] border border-white/[0.06] md:rounded-[2rem] rounded-none p-0 z-[51] shadow-[0_30px_60px_rgba(0,0,0,0.8)] overflow-hidden"
+            className="fixed inset-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[90%] max-w-lg h-[100dvh] md:h-auto md:max-h-[90dvh] bg-[#07070a] border border-white/[0.06] md:rounded-[2rem] rounded-none p-0 z-[51] shadow-[0_30px_60px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col"
           >
             {/* Grid background */}
             <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:64px_64px] pointer-events-none" />
@@ -199,7 +199,7 @@ export function TransactionConfirmModal({
             </div>
 
             {/* Content */}
-            <div className="relative z-10 flex flex-col gap-5 px-6 py-5 overflow-y-auto max-h-[calc(100vh-8rem)] md:max-h-[calc(90vh-10rem)] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+            <div className="relative z-10 flex flex-col gap-5 px-6 py-5 overflow-y-auto flex-1 min-h-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               {/* Type toggle */}
               <div className="flex p-0.5 bg-white/[0.03] border border-white/[0.06] rounded-xl relative">
                 {(["expense", "income", "transfer"] as const).map(t => {
@@ -325,7 +325,7 @@ export function TransactionConfirmModal({
             </div>
 
             {/* Actions */}
-            <div className="relative z-10 flex items-center gap-2 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-white/[0.04] bg-[#07070a]/90 backdrop-blur-xl">
+            <div className="relative z-10 flex items-center gap-2 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-white/[0.04] bg-[#07070a]/90 backdrop-blur-xl shrink-0">
               <button onClick={onClose}
                 className="flex-1 py-3 rounded-xl text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500 bg-white/[0.03] border border-white/[0.06] hover:text-white hover:bg-white/[0.06] active:scale-[0.98] transition-all"
               >
