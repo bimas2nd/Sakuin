@@ -31,11 +31,11 @@ export async function POST(req: Request) {
     });
 
     if (!verificationToken) {
-      return NextResponse.json({ message: "Invalid verification code." }, { status: 400 });
+      return NextResponse.json({ message: "Kode verifikasi salah. Periksa kembali kode dari email." }, { status: 400 });
     }
 
     if (verificationToken.expires < new Date()) {
-      return NextResponse.json({ message: "Verification code has expired. Please register again." }, { status: 400 });
+      return NextResponse.json({ message: "Kode verifikasi kedaluwarsa. Silakan daftar ulang untuk mendapat kode baru." }, { status: 400 });
     }
 
     await prisma.user.update({

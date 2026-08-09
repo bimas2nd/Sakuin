@@ -81,9 +81,18 @@ export async function POST(req: Request) {
 
     const existingEmail = await prisma.user.findUnique({
       where: { email: emailKey },
+      select: { id: true, emailVerified: true },
     });
-    if (existingEmail) {
+    if (existingEmail && existingEmail.emailVerified) {
       return NextResponse.json({ message: "Email is already registered." }, { status: 409 });
+    }
+    if (existingEmail) {
+      // Akun lama belum terverifikasi (kode expired / verifikasi gagal) —
+      // bersihkan lalu izinkan daftar ulang supaya tidak stuck selamanya.
+      await prisma.verificationToken.deleteMany({
+        where: { identifier: emailKey },
+      });
+      await prisma.user.delete({ where: { id: existingEmail.id } });
     }
 
     // FIX SECURITY: bersihkan akun tak terverifikasi yang dibuat >24 jam lalu
