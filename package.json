@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "check:ratelimit": "node --experimental-strip-types --env-file=.env scripts/check-ratelimit.mts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",
