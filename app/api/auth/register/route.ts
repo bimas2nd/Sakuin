@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import prisma from "@/lib/prisma";
 import nodemailer from "nodemailer";
+import { rateLimit, getClientIp, cleanupExpiredBuckets } from "@/lib/rate-limit";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -17,6 +18,16 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 
 export async function POST(req: Request) {
   try {
+    cleanupExpiredBuckets();
+
+    const rl = await rateLimit(`register:${getClientIp(req)}`, 5, 60 * 1000);
+    if (!rl.ok) {
+      return NextResponse.json(
+        { message: `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfter} detik.` },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter) } }
+      );
+    }
+
     const body = await req.json();
     const { name, username, email, password, confirmPassword } = body;
 
@@ -51,6 +62,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: "Passwords do not match." }, { status: 400 });
     }
 
+    // FIX SECURITY: cegah email bombing — maks 3x daftar per email per jam
+    const emailKey = email.trim().toLowerCase();
+    const emailRl = await rateLimit(`register:email:${emailKey}`, 3, 60 * 60 * 1000);
+    if (!emailRl.ok) {
+      return NextResponse.json(
+        { message: "Terlalu banyak percobaan untuk email ini. Coba lagi nanti." },
+        { status: 429, headers: { "Retry-After": String(emailRl.retryAfter) } }
+      );
+    }
+
     const existingUsername = await prisma.user.findUnique({
       where: { username },
     });
@@ -59,10 +80,31 @@ export async function POST(req: Request) {
     }
 
     const existingEmail = await prisma.user.findUnique({
-      where: { email },
+      where: { email: emailKey },
     });
     if (existingEmail) {
       return NextResponse.json({ message: "Email is already registered." }, { status: 409 });
+    }
+
+    // FIX SECURITY: bersihkan akun tak terverifikasi yang dibuat >24 jam lalu
+    const staleCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const staleUsers = await prisma.user.findMany({
+      where: {
+        emailVerified: null,
+        createdAt: { lt: staleCutoff },
+      },
+      select: { id: true, email: true },
+    });
+    if (staleUsers.length > 0) {
+      const staleEmails = staleUsers
+        .map((u) => u.email)
+        .filter((e): e is string => Boolean(e));
+      if (staleEmails.length > 0) {
+        await prisma.verificationToken.deleteMany({
+          where: { identifier: { in: staleEmails } },
+        });
+      }
+      await prisma.user.deleteMany({ where: { id: { in: staleUsers.map((u) => u.id) } } });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -73,13 +115,13 @@ export async function POST(req: Request) {
       data: {
         name: name.trim(),
         username: username.trim().toLowerCase(),
-        email: email.trim().toLowerCase(),
+        email: emailKey,
         password: hashedPassword,
       },
     });
 
     await prisma.verificationToken.create({
-      data: { identifier: email.trim().toLowerCase(), token: otp, expires },
+      data: { identifier: emailKey, token: otp, expires },
     });
 
     await transporter.sendMail({

@@ -4,6 +4,21 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
+import { headers } from "next/headers";
+import { rateLimit, cleanupExpiredBuckets } from "@/lib/rate-limit";
+
+async function getLoginIp(): Promise<string> {
+  try {
+    const h = await headers();
+    const forwarded = h.get("x-forwarded-for");
+    if (forwarded) return forwarded.split(",")[0].trim();
+    const realIp = h.get("x-real-ip");
+    if (realIp) return realIp;
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
 
 export const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -30,7 +45,19 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Email/username and password are required.");
         }
 
+        // FIX SECURITY: rate-limit brute-force login (per IP + per identifier)
+        cleanupExpiredBuckets();
         const identifier = credentials.email.trim().toLowerCase();
+
+        const ipLimit = await rateLimit(`login:ip:${await getLoginIp()}`, 20, 15 * 60 * 1000);
+        if (!ipLimit.ok) {
+          throw new Error("Terlalu banyak percobaan login. Coba lagi dalam beberapa menit.");
+        }
+        const idLimit = await rateLimit(`login:id:${identifier}`, 10, 15 * 60 * 1000);
+        if (!idLimit.ok) {
+          throw new Error("Terlalu banyak percobaan login untuk akun ini. Coba lagi nanti.");
+        }
+
         const isEmail = identifier.includes("@");
 
         const user = await prisma.user.findUnique({

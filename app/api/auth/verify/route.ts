@@ -1,12 +1,33 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { rateLimit, getClientIp, cleanupExpiredBuckets } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
+    cleanupExpiredBuckets();
+
+    const ip = getClientIp(req);
+    const ipLimit = await rateLimit(`verify:ip:${ip}`, 20, 15 * 60 * 1000);
+    if (!ipLimit.ok) {
+      return NextResponse.json(
+        { message: "Terlalu banyak percobaan. Coba lagi dalam beberapa menit." },
+        { status: 429, headers: { "Retry-After": String(ipLimit.retryAfter) } }
+      );
+    }
+
     const { email, otp } = await req.json();
 
+    const emailKey = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const emailLimit = await rateLimit(`verify:email:${emailKey}`, 10, 15 * 60 * 1000);
+    if (!emailLimit.ok) {
+      return NextResponse.json(
+        { message: "Terlalu banyak percobaan. Coba lagi dalam beberapa menit." },
+        { status: 429, headers: { "Retry-After": String(emailLimit.retryAfter) } }
+      );
+    }
+
     const verificationToken = await prisma.verificationToken.findFirst({
-      where: { identifier: email, token: otp }
+      where: { identifier: emailKey, token: otp }
     });
 
     if (!verificationToken) {
@@ -18,12 +39,12 @@ export async function POST(req: Request) {
     }
 
     await prisma.user.update({
-      where: { email },
+      where: { email: emailKey },
       data: { emailVerified: new Date() }
     });
 
     await prisma.verificationToken.delete({
-      where: { identifier_token: { identifier: email, token: otp } }
+      where: { identifier_token: { identifier: emailKey, token: otp } }
     });
 
     return NextResponse.json({ message: "Verification successful! Your account is now active." }, { status: 200 });

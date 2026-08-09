@@ -6,7 +6,8 @@ import { systemPrompts, tools, executeFunction, classifyIntent, detectLanguage, 
 import { inferCategory, sanitizeCategory } from "@/lib/categories";
 import { ai, AI_CHAT_MODEL, AI_VISION_MODEL, AI_PROVIDER_LABEL, AI_IS_LOCAL } from "@/lib/llm";
 import prisma from "@/lib/prisma";
-import { getLocalDateKey, safeTransactionDate } from "@/lib/utils";
+import { getLocalDateKey, safeTransactionDate, isAllowedImageUrl } from "@/lib/utils";
+import { rateLimit, cleanupExpiredBuckets } from "@/lib/rate-limit";
 import fs from "fs";
 
 const debugLog = (msg: string) => {
@@ -612,10 +613,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: "Please login first." }, { status: 401 });
     }
 
+    // FIX SECURITY: batasi pemakaian AI per user biar token tidak dibakar
+    cleanupExpiredBuckets();
+    const aiLimit = await rateLimit(`ai:chat:${session.user.id}`, 30, 60 * 1000);
+    if (!aiLimit.ok) {
+      return NextResponse.json(
+        { reply: `Kebanyakan request. Tunggu ${aiLimit.retryAfter} detik lagi.` },
+        { status: 429, headers: { "Retry-After": String(aiLimit.retryAfter) } }
+      );
+    }
+
     const body = await req.json();
     const { message, history = [], personality = "brutal" } = body;
     const forcedLang: "ENGLISH" | "INDONESIA" | null = body.lang === "ENGLISH" || body.lang === "INDONESIA" ? body.lang : null;
     const { receiptUrl, receiptContext } = body;
+    // FIX SECURITY (SSRF): jangan pernah fetch URL sembarangan — hanya dari Supabase Storage
+    const safeReceiptUrl = isAllowedImageUrl(receiptUrl) ? receiptUrl : null;
     const userMessage = typeof message === 'string' ? message : JSON.stringify(message);
 
     if (!userMessage?.trim()) {
@@ -643,7 +656,7 @@ export async function POST(req: Request) {
       systemPrompt += RECEIPT_SYSTEM_INSTRUCTION;
     }
 
-    const result = await callOllama(session.user.id, userMessage, history, receiptUrl, ctx, systemPrompt);
+    const result = await callOllama(session.user.id, userMessage, history, safeReceiptUrl, ctx, systemPrompt);
     return NextResponse.json(result);
 
   } catch (error: any) {

@@ -43,14 +43,31 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { name, type, category, balance, limit, dueDate } = body;
 
+    // FIX SECURITY: validasi input
+    if (typeof name !== "string" || !name.trim()) {
+      return NextResponse.json({ message: "Nama dompet wajib diisi." }, { status: 400 });
+    }
+    const WALLET_TYPES = ["Tunai", "Bank", "e-Wallet", "Paylater", "Kartu Kredit"];
+    if (!WALLET_TYPES.includes(type)) {
+      return NextResponse.json({ message: "Tipe dompet tidak valid." }, { status: 400 });
+    }
+    const numBalance = balance == null || balance === "" ? 0 : Number(balance);
+    if (!Number.isFinite(numBalance) || numBalance < 0 || numBalance > 1_000_000_000_000) {
+      return NextResponse.json({ message: "Saldo awal tidak valid." }, { status: 400 });
+    }
+    const numLimit = limit == null || limit === "" ? null : Number(limit);
+    if (numLimit !== null && (!Number.isFinite(numLimit) || numLimit < 0 || numLimit > 1_000_000_000_000)) {
+      return NextResponse.json({ message: "Limit tidak valid." }, { status: 400 });
+    }
+
     const newWallet = await prisma.wallet.create({
       data: {
         userId: session.user.id,
         name,
         type,
         category: category || null,
-        balance, 
-        limit,   
+        balance: numBalance,
+        limit: numLimit,
         dueDate: dueDate || null,
       }
     });

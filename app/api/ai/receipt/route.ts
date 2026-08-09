@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
 import { ai, AI_VISION_MODEL, AI_IS_LOCAL, AI_PROVIDER_LABEL } from "@/lib/llm";
 import { supabaseAdmin } from "@/lib/supabase";
+import { rateLimit, cleanupExpiredBuckets } from "@/lib/rate-limit";
 
 const ollamaLocal = new OpenAI({
   baseURL: process.env.OLLAMA_BASE_URL || "http://localhost:11434/v1",
@@ -70,7 +71,7 @@ async function ensureBucket() {
   const { data: buckets } = await supabaseAdmin.storage.listBuckets();
   const exists = buckets?.some((b) => b.name === "receipts");
   if (!exists) {
-    await supabaseAdmin.storage.createBucket("receipts", { public: true });
+    await supabaseAdmin.storage.createBucket("receipts", { public: false });
   }
 }
 
@@ -79,6 +80,16 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json({ message: "Login dulu!" }, { status: 401 });
+    }
+
+    // FIX SECURITY: batasi scan struk per user
+    cleanupExpiredBuckets();
+    const scanLimit = await rateLimit(`ai:receipt:${session.user.id}`, 10, 60 * 1000);
+    if (!scanLimit.ok) {
+      return NextResponse.json(
+        { message: `Kebanyakan upload struk. Tunggu ${scanLimit.retryAfter} detik lagi.` },
+        { status: 429, headers: { "Retry-After": String(scanLimit.retryAfter) } }
+      );
     }
 
     const formData = await req.formData();
@@ -115,14 +126,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: uploadError.message }, { status: 500 });
     }
 
-    const { data: urlData } = supabaseAdmin.storage
+    const { data: signedUrlData } = await supabaseAdmin.storage
       .from("receipts")
-      .getPublicUrl(filename);
+      .createSignedUrl(filename, 3600);
 
-    const imageUrl = urlData?.publicUrl;
+    const imageUrl = signedUrlData?.signedUrl;
 
     if (!imageUrl) {
-      return NextResponse.json({ message: "Failed to get public URL" }, { status: 500 });
+      return NextResponse.json({ message: "Failed to get signed URL" }, { status: 500 });
     }
 
     const base64 = buffer.toString("base64");

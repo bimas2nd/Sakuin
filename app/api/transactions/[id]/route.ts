@@ -87,7 +87,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       });
 
       // 3. APPLY: Terapin efek saldo yang baru ke dompet yang BARU DIPILIH
-      const newWallet = await tx.wallet.findUnique({ where: { id: walletId } });
+      // FIX SECURITY: cek userId biar gak bisa pindahin ke dompet orang lain (IDOR)
+      const newWallet = await tx.wallet.findFirst({ where: { id: walletId, userId: session.user.id } });
       if (!newWallet) throw new Error("Dompet baru nggak ketemu");
 
       const newIsDebt = ['Paylater', 'Kartu Kredit'].includes(newWallet.type);

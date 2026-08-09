@@ -64,8 +64,8 @@ export default function SettingsPage() {
                 <div className="flex flex-col gap-6">
                   {/* Foto Profil */}
                   <div className="flex items-center gap-6">
-                    <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-zinc-700 to-zinc-500 flex items-center justify-center text-2xl font-serif text-white shadow-xl">
-                      BB
+                    <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-zinc-700 to-zinc-500 flex items-center justify-center shadow-xl">
+                      <User size={28} className="text-white/80" />
                     </div>
                     <div className="flex flex-col gap-2">
                       <button className="px-4 py-2 rounded-lg bg-zinc-900 border border-white/10 text-xs font-medium text-white hover:bg-zinc-800 transition-colors">Ubah Foto</button>
@@ -79,7 +79,7 @@ export default function SettingsPage() {
                       <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 pl-1">Nama Lengkap</label>
                       <div className="flex items-center gap-3 border-b border-zinc-800 pb-2 focus-within:border-zinc-500 transition-colors">
                         <User size={16} className="text-zinc-600 shrink-0" />
-                        <input type="text" defaultValue="Bimas Buky" className="w-full bg-transparent text-sm text-white outline-none" />
+                        <input type="text" defaultValue="Nama Lengkap" className="w-full bg-transparent text-sm text-white outline-none" />
                       </div>
                     </div>
                     
@@ -87,7 +87,7 @@ export default function SettingsPage() {
                       <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 pl-1">Email</label>
                       <div className="flex items-center gap-3 border-b border-zinc-800 pb-2 focus-within:border-zinc-500 transition-colors">
                         <Mail size={16} className="text-zinc-600 shrink-0" />
-                        <input type="email" defaultValue="bimas.buky@student.gunadarma.ac.id" className="w-full bg-transparent text-sm text-white outline-none" />
+                        <input type="email" defaultValue="nama@email.com" className="w-full bg-transparent text-sm text-white outline-none" />
                       </div>
                     </div>
 
@@ -95,7 +95,7 @@ export default function SettingsPage() {
                       <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 pl-1">Pekerjaan / Status</label>
                       <div className="flex items-center gap-3 border-b border-zinc-800 pb-2 focus-within:border-zinc-500 transition-colors">
                         <Briefcase size={16} className="text-zinc-600 shrink-0" />
-                        <input type="text" defaultValue="Asisten Lab Informatika" className="w-full bg-transparent text-sm text-white outline-none" />
+                        <input type="text" defaultValue="Pekerjaan / Status" className="w-full bg-transparent text-sm text-white outline-none" />
                       </div>
                     </div>
 
@@ -103,7 +103,7 @@ export default function SettingsPage() {
                       <label className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 pl-1">Nomor Telepon</label>
                       <div className="flex items-center gap-3 border-b border-zinc-800 pb-2 focus-within:border-zinc-500 transition-colors">
                         <Smartphone size={16} className="text-zinc-600 shrink-0" />
-                        <input type="tel" defaultValue="+62 812-3456-7890" className="w-full bg-transparent text-sm text-white outline-none" />
+                        <input type="tel" defaultValue="+62 8xx-xxxx-xxxx" className="w-full bg-transparent text-sm text-white outline-none" />
                       </div>
                     </div>
                   </div>
@@ -158,8 +158,8 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-4 p-4 rounded-2xl bg-zinc-900/50 border border-white/5">
                     <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400"><MonitorSmartphone size={18} /></div>
                     <div className="flex flex-col flex-1">
-                      <span className="text-sm font-medium text-white">Samsung Galaxy M51</span>
-                      <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-widest mt-1">Aktif Sekarang • Jakarta</span>
+                      <span className="text-sm font-medium text-white">Perangkat Saat Ini</span>
+                      <span className="text-[10px] font-mono text-emerald-400 uppercase tracking-widest mt-1">Aktif Sekarang</span>
                     </div>
                   </div>
                   
