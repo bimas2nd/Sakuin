@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useSession } from "next-auth/react";
+import { useSession, signOut } from "next-auth/react";
 import { Sidebar } from "@/components/ui/sidebar";
 import { motion, AnimatePresence } from "framer-motion";
 import Cropper from "react-easy-crop";
@@ -31,6 +31,7 @@ import {
   KeyRound,
   Crop,
   AtSign,
+  LogOut,
 } from "lucide-react";
 import { cn, getLocalDateKey } from "@/lib/utils";
 
@@ -770,6 +771,15 @@ export default function ProfilePage() {
             </div>
 
           </div>
+
+          {/* LOGOUT */}
+          <button
+            onClick={() => signOut({ callbackUrl: '/login' })}
+            className="md:hidden w-full flex items-center justify-center gap-2 py-4 rounded-2xl bg-red-500/10 text-red-500 hover:bg-red-500/20 hover:text-red-400 active:scale-[0.98] transition-all text-xs font-bold uppercase tracking-widest mt-2"
+          >
+            <LogOut size={16} /> Logout
+          </button>
+
         </div>
       </main>
 
