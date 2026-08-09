@@ -165,7 +165,7 @@ export function Sidebar({ hideLogo, onCreateTransaction, onCreateWallet }: Sideb
       {/* ============================== */}
       {/* MOBILE BOTTOM NAV (<md)        */}
       {/* ============================== */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#050505]/95 backdrop-blur-xl border-t border-white/5">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#050505]/95 backdrop-blur-xl border-t border-white/5 pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-center h-16 px-1 gap-0">
           {mobileNavLeft.map((item) => {
             const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);

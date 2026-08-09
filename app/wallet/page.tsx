@@ -94,7 +94,7 @@ export default function WalletPage() {
   );
 
   return (
-    <div className="flex h-screen w-full bg-[#050505] text-white overflow-hidden font-sans relative flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+    <div className="flex h-[100dvh] w-full bg-[#050505] text-white overflow-hidden font-sans relative flex-col [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
 
       {/* --- TOP BAR --- */}
       <div className="flex shrink-0 border-b border-white/5 z-30">

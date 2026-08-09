@@ -20,12 +20,12 @@ import {
 export default function SettingsPage() {
 
   return (
-    <div className="flex h-screen w-full bg-[#050505] text-white overflow-hidden font-sans relative">
+    <div className="flex h-[100dvh] w-full bg-[#050505] text-white overflow-hidden font-sans relative">
       
       <Sidebar />
 
       {/* --- MAIN CONTENT --- */}
-      <main className="flex-1 flex flex-col h-screen overflow-y-auto relative scrollbar-thin pb-20 md:pb-0">
+      <main className="flex-1 flex flex-col h-[100dvh] overflow-y-auto relative scrollbar-thin pb-20 md:pb-0">
         <div className="absolute top-0 right-0 w-[500px] h-[300px] bg-white/[0.02] blur-[150px] pointer-events-none -z-10" />
 
         {/* --- HEADER BAR --- */}
