@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { supabaseAdmin } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 async function ensureBucket() {
-  const { data: buckets } = await supabaseAdmin.storage.listBuckets();
+  const { data: buckets } = await getSupabaseAdmin().storage.listBuckets();
   const exists = buckets?.some((b) => b.name === "avatars");
   if (!exists) {
-    await supabaseAdmin.storage.createBucket("avatars", { public: true });
+    await getSupabaseAdmin().storage.createBucket("avatars", { public: true });
   }
 }
 
@@ -20,7 +20,7 @@ async function deleteOldAvatar(imageUrl: string | null) {
   if (!imageUrl) return;
   const path = extractStoragePath(imageUrl);
   if (!path) return;
-  await supabaseAdmin.storage.from("avatars").remove([path]);
+  await getSupabaseAdmin().storage.from("avatars").remove([path]);
 }
 
 export async function POST(req: Request) {
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
   const buffer = Buffer.from(await file.arrayBuffer());
 
-  const { error } = await supabaseAdmin.storage
+  const { error } = await getSupabaseAdmin().storage
     .from("avatars")
     .upload(filename, buffer, {
       contentType: file.type,
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: error.message }, { status: 500 });
   }
 
-  const { data: urlData } = supabaseAdmin.storage
+  const { data: urlData } = getSupabaseAdmin().storage
     .from("avatars")
     .getPublicUrl(filename);
 
@@ -76,3 +76,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ url: urlData.publicUrl });
 }
+

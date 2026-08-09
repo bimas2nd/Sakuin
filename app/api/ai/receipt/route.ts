@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import OpenAI from "openai";
 import { ai, AI_VISION_MODEL, AI_IS_LOCAL, AI_PROVIDER_LABEL } from "@/lib/llm";
-import { supabaseAdmin } from "@/lib/supabase";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { rateLimit, cleanupExpiredBuckets } from "@/lib/rate-limit";
 
 const ollamaLocal = new OpenAI({
@@ -68,10 +68,10 @@ function normalizeReceipt(raw: any): any {
 }
 
 async function ensureBucket() {
-  const { data: buckets } = await supabaseAdmin.storage.listBuckets();
+  const { data: buckets } = await getSupabaseAdmin().storage.listBuckets();
   const exists = buckets?.some((b) => b.name === "receipts");
   if (!exists) {
-    await supabaseAdmin.storage.createBucket("receipts", { public: false });
+    await getSupabaseAdmin().storage.createBucket("receipts", { public: false });
   }
 }
 
@@ -115,7 +115,7 @@ export async function POST(req: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
 
-    const { error: uploadError } = await supabaseAdmin.storage
+    const { error: uploadError } = await getSupabaseAdmin().storage
       .from("receipts")
       .upload(filename, buffer, {
         contentType: file.type,
@@ -126,7 +126,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: uploadError.message }, { status: 500 });
     }
 
-    const { data: signedUrlData } = await supabaseAdmin.storage
+    const { data: signedUrlData } = await getSupabaseAdmin().storage
       .from("receipts")
       .createSignedUrl(filename, 3600);
 
@@ -272,3 +272,4 @@ Hanya return JSON, tanpa teks lain. Jika tidak bisa membaca struk, return {"item
     return NextResponse.json({ message: "Gagal baca struk." }, { status: 500 });
   }
 }
+
