@@ -51,6 +51,11 @@ npm run dev
    - `AI_API_KEY` (key provider AI yang dipilih)
    - `AI_CHAT_MODEL`, `AI_VISION_MODEL`
 
+   **Rate-limit (disarankan untuk open public):**
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+   - Buat akun gratis di [upstash.com](https://upstash.com) (free tier ~10k request/hari), lalu buat database Redis dan salin 2 nilai REST tersebut. Tanpa variabel ini, rate-limit tetap jalan tapi pakai memori in-memory per-instance (tidak shared lintas fungsi serverless).
+
    > **Jangan set `NEXTAUTH_URL`** — next-auth auto-derive dari domain. Kalau perlu eksplisit, isi `https://<domain-kamu>` (bukan localhost).
 
 3. **Database:** pastikan schema sudah tersinkron. Jalankan sekali dari lokal:
